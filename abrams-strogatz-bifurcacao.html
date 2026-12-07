@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bifurcação – Abrams–Strogatz</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-0: #f6f6f4;
+    --surface-1: #ffffff;
+    --border: #e2e2e0;
+    --grid: #ececec;
+    --axis: #b5b5b5;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --series-1: #257de0;
+    --context: #cfcfcf;
+    --stable: #191919;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-0: #111111;
+      --surface-1: #191919;
+      --border: #2e2e2e;
+      --grid: #262626;
+      --axis: #555555;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --series-1: #338ced;
+      --context: #3d3d3d;
+      --stable: #efefef;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  .viz-root {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--surface-0); color: var(--text-primary);
+    min-height: 100%; padding: 20px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  header h1 { font-size: 20px; margin: 0 0 2px; font-weight: 650; }
+  header p { margin: 0; color: var(--text-secondary); font-size: 13px; }
+  .eq { font-family: "Cambria Math", "Times New Roman", serif; font-size: 15px; color: var(--text-primary); }
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: flex-end;
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px;
+  }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+  .seg button {
+    font: inherit; font-size: 13px; padding: 6px 12px; border: 0; cursor: pointer;
+    background: var(--surface-1); color: var(--text-primary);
+  }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button[aria-pressed="true"] { background: var(--series-1); color: #fff; }
+  .ctrl { min-width: 190px; flex: 1; max-width: 300px; }
+  .ctrl label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; gap: 8px; }
+  .ctrl .v { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ctrl .role { font-size: 11px; color: var(--text-secondary); }
+  .group-label { font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; }
+  input[type=range] { width: 100%; accent-color: var(--series-1); }
+  .card {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; flex: 1; display: flex; flex-direction: column; min-height: 420px;
+  }
+  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .head h2 { font-size: 15px; margin: 0; font-weight: 600; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); }
+  .legend i { display: inline-block; width: 18px; border-top: 2px solid; vertical-align: middle; margin-right: 5px; }
+  .box { position: relative; flex: 1; min-height: 360px; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+  .tip {
+    position: absolute; pointer-events: none; display: none; white-space: nowrap;
+    background: var(--surface-1); color: var(--text-primary);
+    border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
+    font-size: 12px; line-height: 1.45; font-variant-numeric: tabular-nums;
+    box-shadow: 0 2px 8px rgba(0,0,0,.12);
+  }
+  .status { font-size: 13px; color: var(--text-secondary); margin-top: 8px; }
+  .status b { color: var(--text-primary); }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <header>
+    <h1>Diagrama de bifurcação: modelo de Abrams–Strogatz</h1>
+    <p><span class="eq">dx/dt = s·x<sup>a</sup>·(1−x) − (1−s)·x·(1−x)<sup>a</sup></span>
+       · equilíbrios: x = 0, x = 1 e x* = 1 / (1 + (s/(1−s))<sup>1/(a−1)</sup>)</p>
+  </header>
+
+  <div class="controls">
+    <div>
+      <div class="group-label">Parâmetro no eixo horizontal</div>
+      <div class="seg" role="group">
+        <button id="axS" aria-pressed="true">status s</button>
+        <button id="axA" aria-pressed="false">expoente a</button>
+      </div>
+    </div>
+    <div class="ctrl">
+      <label for="s"><span>Status s <span class="role" id="roleS"></span></span><span class="v" id="sv"></span></label>
+      <input type="range" id="s" min="0.01" max="0.99" step="0.01" value="0.35">
+    </div>
+    <div class="ctrl">
+      <label for="a"><span>Expoente a <span class="role" id="roleA"></span></span><span class="v" id="av"></span></label>
+      <input type="range" id="a" min="0.50" max="2.50" step="0.01" value="1.31">
+    </div>
+    <div class="ctrl">
+      <label for="x0"><span>Condição inicial x₀</span><span class="v" id="x0v"></span></label>
+      <input type="range" id="x0" min="0" max="1" step="0.01" value="0.5">
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <h2 id="title"></h2>
+      <div class="legend">
+        <span><i style="border-color:var(--stable)"></i>equilíbrio estável</span>
+        <span><i style="border-color:var(--stable);border-top-style:dashed"></i>equilíbrio instável</span>
+        <span><i style="border-color:var(--series-1)"></i>valor atual e destino de x₀</span>
+        <span>▲▼ sentido em que x se move</span>
+      </div>
+    </div>
+    <div class="box"><canvas id="cv"></canvas><div class="tip" id="tip"></div></div>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const fmt = (v, d = 3) => v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const css = n => getComputedStyle(document.querySelector('.viz-root')).getPropertyValue(n).trim();
+
+  // ---------- Modelo ----------
+  const f = (x, s, a) => (x <= 0 || x >= 1) ? 0
+    : s * Math.pow(x, a) * (1 - x) - (1 - s) * x * Math.pow(1 - x, a);
+  const interior = (s, a) => Math.abs(a - 1) < 1e-9 ? null : 1 / (1 + Math.pow(s / (1 - s), 1 / (a - 1)));
+
+  // Estabilidade analítica:
+  //   a > 1: 0 e 1 estáveis, x* instável · a < 1: 0 e 1 instáveis, x* estável · a = 1: vence s > 0,5
+  function equilibria(s, a) {
+    const one = Math.abs(a - 1) < 1e-9;
+    if (one && Math.abs(s - 0.5) < 1e-9) return { neutral: true, pts: [] };
+    const pts = [{ x: 0, stable: one ? s < 0.5 : a > 1 }, { x: 1, stable: one ? s > 0.5 : a > 1 }];
+    const xi = interior(s, a);
+    if (xi !== null && xi > 0 && xi < 1) pts.push({ x: xi, stable: a < 1 });
+    return { neutral: false, pts: pts.sort((p, q) => p.x - q.x) };
+  }
+
+  // Para onde x₀ vai: o primeiro equilíbrio no sentido do fluxo
+  function destination(x0, s, a) {
+    const eq = equilibria(s, a);
+    if (eq.neutral) return x0;
+    const hit = eq.pts.find(p => Math.abs(p.x - x0) < 1e-9);
+    if (hit) return x0;
+    const v = f(x0, s, a);
+    if (v > 0) return eq.pts.find(p => p.x > x0).x;
+    if (v < 0) return [...eq.pts].reverse().find(p => p.x < x0).x;
+    return x0;
+  }
+
+  // ---------- Estado ----------
+  const RANGE = { s: [0, 1], a: [0.5, 2.5] };
+  const TICKS = { s: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1], a: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5] };
+  let axis = 's', geo = null;
+  const st = () => ({ s: +$('s').value, a: +$('a').value, x0: +$('x0').value });
+  const P = (p, other) => axis === 's' ? { s: p, a: other.a } : { s: other.s, a: p };
+
+  // ---------- Desenho ----------
+  const PAD = { l: 56, r: 20, t: 14, b: 40 };
+
+  function draw(hoverP) {
+    const { s, a, x0 } = st();
+    $('sv').textContent = fmt(s, 2); $('av').textContent = fmt(a, 2); $('x0v').textContent = fmt(x0, 2);
+    $('roleS').textContent = axis === 's' ? '(linha azul)' : '(fixo)';
+    $('roleA').textContent = axis === 'a' ? '(linha azul)' : '(fixo)';
+    $('title').textContent = axis === 's'
+      ? `Equilíbrios de x em função de s  (a fixo = ${fmt(a, 2)})`
+      : `Equilíbrios de x em função de a  (s fixo = ${fmt(s, 2)})`;
+
+    const cv = $('cv'), dpr = window.devicePixelRatio || 1, r = cv.getBoundingClientRect();
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const w = r.width, h = r.height, [lo, hi] = RANGE[axis];
+    const X = v => PAD.l + (v - lo) / (hi - lo) * (w - PAD.l - PAD.r);
+    const Y = v => PAD.t + (1 - v) * (h - PAD.t - PAD.b);
+    ctx.clearRect(0, 0, w, h);
+
+    // Grade e eixos
+    ctx.font = '11px system-ui, sans-serif'; ctx.lineWidth = 1;
+    ctx.strokeStyle = css('--grid'); ctx.fillStyle = css('--text-secondary');
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    [0, 0.25, 0.5, 0.75, 1].forEach(v => {
+      ctx.beginPath(); ctx.moveTo(PAD.l, Y(v)); ctx.lineTo(w - PAD.r, Y(v)); ctx.stroke();
+      ctx.fillText(fmt(v, 2), PAD.l - 8, Y(v));
+    });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    TICKS[axis].forEach(v => ctx.fillText(fmt(v, 2), X(v), h - PAD.b + 8));
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.fillText(axis === 's' ? 'status s' : 'expoente a', (PAD.l + w - PAD.r) / 2, h - 16);
+    ctx.save(); ctx.translate(14, (PAD.t + h - PAD.b) / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillText('x (fração de falantes de X) no equilíbrio', 0, -6); ctx.restore();
+
+    // Campo de fluxo
+    ctx.fillStyle = css('--context');
+    const nc = Math.max(12, Math.round((w - PAD.l - PAD.r) / 34)), nr = Math.max(8, Math.round((h - PAD.t - PAD.b) / 34));
+    for (let i = 1; i < nc; i++) {
+      const p = lo + (hi - lo) * i / nc, q = P(p, { s, a });
+      for (let j = 1; j < nr; j++) {
+        const x = j / nr, v = f(x, q.s, q.a);
+        if (Math.abs(v) < 1e-7) continue;
+        const d = v > 0 ? -1 : 1, px = X(p), py = Y(x);
+        ctx.beginPath();
+        ctx.moveTo(px, py + d * 5); ctx.lineTo(px - 4, py - d * 3); ctx.lineTo(px + 4, py - d * 3);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+
+    // Referência (a = 1 ou s = 0,5)
+    const ref = axis === 'a' ? 1 : 0.5;
+    ctx.strokeStyle = css('--axis'); ctx.setLineDash([2, 3]);
+    ctx.beginPath(); ctx.moveTo(X(ref), Y(0)); ctx.lineTo(X(ref), Y(1)); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = css('--text-secondary'); ctx.font = '11px system-ui, sans-serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText(axis === 'a' ? 'a = 1' : 's = 0,5', X(ref) + 4, Y(1) + 4);
+
+    // Ramos de equilíbrio
+    const N = 800, B = { zero: [], one: [], int: [] };
+    for (let i = 0; i <= N; i++) {
+      let p = lo + (hi - lo) * i / N;
+      if (axis === 's') p = Math.min(0.999, Math.max(0.001, p));
+      const q = P(p, { s, a }), eq = equilibria(q.s, q.a);
+      const get = sel => { if (eq.neutral) return null; const e = eq.pts.find(sel); return e ? { p, x: e.x, stable: e.stable } : null; };
+      B.zero.push(get(e => e.x === 0)); B.one.push(get(e => e.x === 1)); B.int.push(get(e => e.x > 0 && e.x < 1));
+    }
+    ctx.strokeStyle = css('--stable'); ctx.lineWidth = 2.5; ctx.lineJoin = 'round';
+    Object.values(B).forEach(arr => {
+      let run = null; const runs = [];
+      arr.forEach((pt, i) => {
+        const prev = arr[i - 1];
+        if (!pt) { run = null; return; }
+        if (run && prev && prev.stable === pt.stable && Math.abs(pt.x - prev.x) < 0.15) run.pts.push(pt);
+        else { run = { stable: pt.stable, pts: [pt] }; runs.push(run); }
+      });
+      runs.filter(r => r.pts.length > 1).forEach(r => {
+        ctx.setLineDash(r.stable ? [] : [7, 5]);
+        ctx.beginPath();
+        r.pts.forEach((q, i) => i ? ctx.lineTo(X(q.p), Y(q.x)) : ctx.moveTo(X(q.p), Y(q.x)));
+        ctx.stroke();
+      });
+    });
+    ctx.setLineDash([]);
+
+    // Valor atual: linha azul, x₀ e seta até o destino
+    const cur = axis === 's' ? s : a, cx = X(cur);
+    ctx.strokeStyle = css('--series-1'); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(cx, Y(0)); ctx.lineTo(cx, Y(1)); ctx.stroke();
+    const dest = destination(x0, s, a);
+    if (Math.abs(dest - x0) > 0.02) {
+      const dir = dest > x0 ? 1 : -1, yEnd = Y(dest) + dir * 9;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(cx, Y(x0)); ctx.lineTo(cx, yEnd); ctx.stroke();
+      ctx.fillStyle = css('--series-1');
+      ctx.beginPath(); ctx.moveTo(cx, Y(dest) + dir * 2); ctx.lineTo(cx - 6, yEnd + dir * 4); ctx.lineTo(cx + 6, yEnd + dir * 4);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(cx, Y(x0), 6, 0, 2 * Math.PI);
+    ctx.fillStyle = css('--series-1'); ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = css('--surface-1'); ctx.stroke();
+    const right = cx < w - 70;
+    ctx.fillStyle = css('--text-primary'); ctx.font = '12px system-ui, sans-serif';
+    ctx.textAlign = right ? 'left' : 'right'; ctx.textBaseline = 'middle';
+    ctx.fillText('x₀', cx + (right ? 10 : -10), Y(x0));
+
+    // Crosshair do hover
+    if (hoverP !== undefined) {
+      ctx.strokeStyle = css('--axis'); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(X(hoverP), PAD.t); ctx.lineTo(X(hoverP), h - PAD.b); ctx.stroke();
+      const q = P(hoverP, { s, a });
+      equilibria(q.s, q.a).pts.forEach(e => {
+        ctx.beginPath(); ctx.arc(X(hoverP), Y(e.x), 5, 0, 2 * Math.PI);
+        ctx.fillStyle = e.stable ? css('--stable') : css('--surface-1'); ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = css('--stable'); ctx.stroke();
+      });
+    }
+
+    geo = { X, w, lo, hi };
+    statusLine(s, a, x0, dest);
+  }
+
+  function eqList(s, a) {
+    const eq = equilibria(s, a);
+    if (eq.neutral) return 'todo x é equilíbrio (caso neutro)';
+    return eq.pts.map(e => `x = ${fmt(e.x)} ${e.stable ? 'estável' : 'instável'}`).join('<br>');
+  }
+
+  function statusLine(s, a, x0, dest) {
+    const eq = equilibria(s, a), xi = interior(s, a);
+    let regime;
+    if (eq.neutral) regime = 'caso neutro (a = 1, s = 0,5): nenhuma língua tem vantagem';
+    else if (Math.abs(a - 1) < 1e-9) regime = `a = 1: sem equilíbrio interior; vence a língua com mais status`;
+    else if (a > 1) regime = `<b>biestável</b>: x* = ${fmt(xi)} é instável e separa as bacias de x = 0 e x = 1`;
+    else regime = `<b>coexistência</b>: x* = ${fmt(xi)} é estável e atrai qualquer x₀ entre 0 e 1`;
+    const fate = dest > 0.999 ? 'X domina (x → 1)' : dest < 0.001 ? 'X se extingue (x → 0)'
+      : Math.abs(dest - x0) < 1e-9 ? 'x₀ já está num equilíbrio' : `x → ${fmt(dest)}`;
+    $('status').innerHTML = `Regime atual: ${regime}. Partindo de x₀ = ${fmt(x0, 2)}: <b>${fate}</b>.`;
+  }
+
+  // ---------- Interação ----------
+  const cv = $('cv'), tip = $('tip');
+  const pAt = mx => geo.lo + (mx - PAD.l) / (geo.w - PAD.l - PAD.r) * (geo.hi - geo.lo);
+  cv.addEventListener('mousemove', e => {
+    if (!geo) return;
+    const r = cv.getBoundingClientRect(), mx = e.clientX - r.left;
+    if (mx < PAD.l || mx > geo.w - PAD.r) { tip.style.display = 'none'; draw(); return; }
+    let p = Math.round(pAt(mx) * 100) / 100;
+    if (axis === 's') p = Math.min(0.99, Math.max(0.01, p));
+    draw(p);
+    const q = P(p, st());
+    tip.innerHTML = `<b>${axis} = ${fmt(p, 2)}</b><br>${eqList(q.s, q.a)}<br><span style="color:var(--text-secondary)">clique para fixar</span>`;
+    tip.style.display = 'block';
+    const x = geo.X(p) + 14;
+    tip.style.left = (x + tip.offsetWidth > r.width ? geo.X(p) - tip.offsetWidth - 14 : x) + 'px';
+    tip.style.top = Math.max(8, e.clientY - r.top - 30) + 'px';
+  });
+  cv.addEventListener('mouseleave', () => { tip.style.display = 'none'; draw(); });
+  cv.addEventListener('click', e => {
+    if (!geo) return;
+    const p = pAt(e.clientX - cv.getBoundingClientRect().left);
+    if (p < geo.lo || p > geo.hi) return;
+    $(axis).value = p.toFixed(2); draw();
+  });
+
+  function setAxis(k) {
+    axis = k;
+    $('axS').setAttribute('aria-pressed', k === 's'); $('axA').setAttribute('aria-pressed', k === 'a');
+    draw();
+  }
+  $('axS').onclick = () => setAxis('s');
+  $('axA').onclick = () => setAxis('a');
+  ['s', 'a', 'x0'].forEach(id => $(id).addEventListener('input', () => draw()));
+  new ResizeObserver(() => draw()).observe(cv);
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => draw());
+
+  window.BIF = { equilibria, interior, destination, setAxis };
+  draw();
+})();
+</script>
+</body>
+</html>

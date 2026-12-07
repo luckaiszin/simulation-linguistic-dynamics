@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador Abrams–Strogatz</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-0: #f6f6f4;
+    --surface-1: #ffffff;
+    --border: #e2e2e0;
+    --grid: #ececec;
+    --axis: #b5b5b5;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --series-1: #257de0;
+    --context: #c9c9c9;
+    --stable: #191919;
+    --accent-soft: #eef4fc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-0: #111111;
+      --surface-1: #191919;
+      --border: #2e2e2e;
+      --grid: #262626;
+      --axis: #555555;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --series-1: #338ced;
+      --context: #444444;
+      --stable: #efefef;
+      --accent-soft: #1c2633;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  .viz-root {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--surface-0);
+    color: var(--text-primary);
+    min-height: 100vh;
+    padding: 24px;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; font-weight: 650; }
+  .sub { color: var(--text-secondary); margin: 0 0 20px; font-size: 14px; line-height: 1.5; }
+  .eq { font-family: "Cambria Math", "Times New Roman", serif; font-size: 16px; }
+  .grid { display: grid; grid-template-columns: 300px 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .card h2 { font-size: 14px; margin: 0 0 12px; font-weight: 600; }
+  .ctrl { margin-bottom: 14px; }
+  .ctrl label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+  .ctrl label span.v { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .ctrl .hint { font-size: 11.5px; color: var(--text-secondary); margin-top: 2px; }
+  input[type=range] { width: 100%; accent-color: var(--series-1); }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .presets button {
+    font: inherit; font-size: 12px;
+    padding: 5px 9px; border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface-1); color: var(--text-primary);
+    cursor: pointer;
+  }
+  .presets button:hover { border-color: var(--series-1); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+  .stat { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .stat .k { font-size: 12px; color: var(--text-secondary); }
+  .stat .n { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .stat .d { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+  .charts { display: grid; gap: 16px; }
+  .chart-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .chart-head h2 { margin: 0; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 16px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 5px; }
+  .legend .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: middle; margin-right: 5px; border: 2px solid var(--stable); }
+  .canvas-box { position: relative; }
+  canvas { display: block; width: 100%; height: 300px; }
+  .tip {
+    position: absolute; pointer-events: none;
+    background: var(--surface-1); color: var(--text-primary);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 6px 8px; font-size: 12px; line-height: 1.4;
+    box-shadow: 0 2px 8px rgba(0,0,0,.12);
+    font-variant-numeric: tabular-nums;
+    display: none; white-space: nowrap;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--text-secondary); font-weight: 500; }
+  .note {
+    font-size: 12.5px; color: var(--text-secondary); line-height: 1.5;
+    background: var(--accent-soft); border-radius: 8px; padding: 10px 12px; margin-top: 16px;
+  }
+  .flow { font-weight: 600; color: var(--text-primary); }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="wrap">
+  <h1>Simulador do modelo de Abrams–Strogatz</h1>
+  <p class="sub">
+    <span class="eq">dx/dt = c · [ s·x<sup>a</sup>·(1−x) − (1−s)·x·(1−x)<sup>a</sup> ]</span><br>
+    x = fração de falantes da língua X · s = status relativo de X · a = expoente de atratividade · c = escala de tempo
+  </p>
+
+  <div class="grid">
+    <!-- Controles -->
+    <div class="card">
+      <h2>Cenários ilustrativos</h2>
+      <div class="presets">
+        <button data-p="0.35,1.31,0.50">Frísio (s=0,35)</button>
+        <button data-p="0.55,1.31,0.85">Feroês (s=0,55)</button>
+        <button data-p="0.50,1.31,0.50">Equilíbrio instável</button>
+        <button data-p="0.40,0.80,0.20">a &lt; 1 (coexistência)</button>
+        <button data-p="0.45,1.00,0.70">a = 1</button>
+      </div>
+
+      <h2>Parâmetros</h2>
+      <div class="ctrl">
+        <label for="s">Status s de X <span class="v" id="sv"></span></label>
+        <input type="range" id="s" min="0.01" max="0.99" step="0.01" value="0.35">
+      </div>
+      <div class="ctrl">
+        <label for="a">Expoente a <span class="v" id="av"></span></label>
+        <input type="range" id="a" min="0.50" max="2.50" step="0.01" value="1.31">
+        <div class="hint">Média estimada por Abrams e Strogatz (2003): ≈ 1,31</div>
+      </div>
+      <div class="ctrl">
+        <label for="x0">Condição inicial x₀ <span class="v" id="x0v"></span></label>
+        <input type="range" id="x0" min="0.00" max="1.00" step="0.01" value="0.50">
+      </div>
+      <div class="ctrl">
+        <label for="c">Escala de tempo c <span class="v" id="cv"></span></label>
+        <input type="range" id="c" min="0.1" max="3" step="0.1" value="1">
+      </div>
+      <div class="ctrl">
+        <label for="T">Horizonte T <span class="v" id="Tv"></span></label>
+        <input type="range" id="T" min="10" max="200" step="5" value="50">
+        <div class="hint">Unidades arbitrárias: c só tem sentido calibrado com dados reais.</div>
+      </div>
+
+      <div class="note">
+        Os valores de <b>s</b> nos cenários são <b>ilustrativos</b>: foram escolhidos
+        já conhecendo o desfecho de cada língua e não são estimativas.
+        Use o simulador para explorar a matemática, não como evidência
+        sobre línguas reais.
+      </div>
+    </div>
+
+    <!-- Resultados -->
+    <div>
+      <div class="stats">
+        <div class="stat"><div class="k">Limiar x* (equilíbrio interior)</div><div class="n" id="xstar"></div><div class="d" id="xstarD"></div></div>
+        <div class="stat"><div class="k">x(T) a partir de x₀</div><div class="n" id="xT"></div><div class="d" id="xTD"></div></div>
+        <div class="stat"><div class="k">Destino previsto</div><div class="n" id="fate" style="font-size:18px;padding-top:4px"></div><div class="d" id="fateD"></div></div>
+      </div>
+
+      <div class="charts">
+        <div class="card">
+          <div class="chart-head">
+            <h2>Trajetórias x(t)</h2>
+            <div class="legend">
+              <span><i style="border-color:var(--series-1)"></i>x₀ escolhido</span>
+              <span><i style="border-color:var(--context)"></i>outras condições iniciais</span>
+              <span><i style="border-color:var(--text-secondary);border-top-style:dashed"></i>limiar x*</span>
+            </div>
+          </div>
+          <div class="canvas-box"><canvas id="cT"></canvas><div class="tip" id="tipT"></div></div>
+        </div>
+
+        <div class="card">
+          <div class="chart-head">
+            <h2>Retrato de fase: dx/dt em função de x</h2>
+            <div class="legend">
+              <span><span class="dot" style="background:var(--stable)"></span>equilíbrio estável</span>
+              <span><span class="dot" style="background:var(--surface-1)"></span>equilíbrio instável</span>
+            </div>
+          </div>
+          <div class="canvas-box"><canvas id="cF"></canvas><div class="tip" id="tipF"></div></div>
+          <div class="sub" style="margin:8px 0 0;font-size:12.5px">
+            Acima de zero, x cresce (→ X avança); abaixo, x diminui (← X recua). As setas no eixo mostram o sentido do fluxo.
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Experimento: mesmo x₀, status diferentes</h2>
+          <table>
+            <thead><tr><th>s</th><th>x*</th><th>x₀</th><th>x(T)</th><th>Destino</th></tr></thead>
+            <tbody id="tbl"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const fmt = (v, d = 3) => v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const css = name => getComputedStyle(document.querySelector('.viz-root')).getPropertyValue(name).trim();
+
+  // ---------- Modelo ----------
+  function f(x, s, a, c) {
+    if (x <= 0 || x >= 1) return 0;
+    return c * (s * Math.pow(x, a) * (1 - x) - (1 - s) * x * Math.pow(1 - x, a));
+  }
+
+  function simulate(x0, s, a, c, T, n = 2000) {
+    const dt = T / n, ts = [0], xs = [x0];
+    let x = x0;
+    for (let i = 1; i <= n; i++) {
+      const k1 = f(x, s, a, c);
+      const k2 = f(clamp(x + dt * k1 / 2), s, a, c);
+      const k3 = f(clamp(x + dt * k2 / 2), s, a, c);
+      const k4 = f(clamp(x + dt * k3), s, a, c);
+      x = clamp(x + dt * (k1 + 2 * k2 + 2 * k3 + k4) / 6);
+      ts.push(i * dt); xs.push(x);
+    }
+    return { ts, xs };
+  }
+  function clamp(x) { return Math.min(1, Math.max(0, x)); }
+
+  function interior(s, a) {
+    if (Math.abs(a - 1) < 1e-9) return null;
+    return 1 / (1 + Math.pow(s / (1 - s), 1 / (a - 1)));
+  }
+
+  // Equilíbrios e estabilidade (analítica):
+  //   a > 1: x=0 e x=1 estáveis, x* instável (biestável)
+  //   a < 1: x=0 e x=1 instáveis, x* estável (coexistência)
+  //   a = 1: sem x*; vence quem tem s > 0,5 (s = 0,5 é neutro)
+  function equilibria(s, a) {
+    const one = Math.abs(a - 1) < 1e-9;
+    if (one && Math.abs(s - 0.5) < 1e-9) return { neutral: true, pts: [] };
+    const out = [
+      { x: 0, stable: one ? s < 0.5 : a > 1 },
+      { x: 1, stable: one ? s > 0.5 : a > 1 },
+    ];
+    const xi = interior(s, a);
+    if (xi !== null && xi > 0 && xi < 1) out.push({ x: xi, stable: a < 1 });
+    return { neutral: false, pts: out };
+  }
+
+  function fateOf(xEnd, x0, xi) {
+    if (xEnd > 0.99) return 'X domina';
+    if (xEnd < 0.01) return 'X se extingue';
+    if (x0 !== undefined && Math.abs(xEnd - x0) < 1e-6) return 'parado em equilíbrio';
+    if (xi != null && Math.abs(xEnd - xi) < 0.01) return 'coexistência em x*';
+    return 'ainda em transição';
+  }
+
+  // ---------- Canvas ----------
+  function setupCanvas(cv) {
+    const dpr = window.devicePixelRatio || 1;
+    const r = cv.getBoundingClientRect();
+    cv.width = Math.round(r.width * dpr);
+    cv.height = Math.round(r.height * dpr);
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w: r.width, h: r.height };
+  }
+  const PAD = { l: 52, r: 16, t: 12, b: 34 };
+
+  function axes(ctx, w, h, xr, yr, xt, yt, xl, yl, yfmt) {
+    const X = v => PAD.l + (v - xr[0]) / (xr[1] - xr[0]) * (w - PAD.l - PAD.r);
+    const Y = v => PAD.t + (1 - (v - yr[0]) / (yr[1] - yr[0])) * (h - PAD.t - PAD.b);
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = css('--grid');
+    ctx.fillStyle = css('--text-secondary');
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    yt.forEach(v => {
+      ctx.beginPath(); ctx.moveTo(PAD.l, Y(v)); ctx.lineTo(w - PAD.r, Y(v)); ctx.stroke();
+      ctx.fillText(yfmt(v), PAD.l - 6, Y(v));
+    });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    xt.forEach(v => ctx.fillText(fmt(v, Number.isInteger(v) ? 0 : 1), X(v), h - PAD.b + 6));
+    ctx.fillText(xl, (PAD.l + w - PAD.r) / 2, h - 14);
+    ctx.save(); ctx.translate(12, (PAD.t + h - PAD.b) / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillText(yl, 0, -6); ctx.restore();
+    return { X, Y };
+  }
+
+  function ticks(max, count = 5) {
+    const raw = max / count, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
+    const out = []; for (let v = 0; v <= max + 1e-9; v += step) out.push(+v.toFixed(6));
+    return out;
+  }
+
+  // ---------- Estado ----------
+  let state = {}, cacheT = null, cacheF = null;
+
+  function read() {
+    state = { s: +$('s').value, a: +$('a').value, x0: +$('x0').value, c: +$('c').value, T: +$('T').value };
+    $('sv').textContent = fmt(state.s, 2);
+    $('av').textContent = fmt(state.a, 2);
+    $('x0v').textContent = fmt(state.x0, 2);
+    $('cv').textContent = fmt(state.c, 1);
+    $('Tv').textContent = state.T;
+  }
+
+  function render() {
+    read();
+    const { s, a, x0, c, T } = state;
+    const eq = equilibria(s, a);
+    const xi = interior(s, a);
+    const main = simulate(x0, s, a, c, T);
+    const xEnd = main.xs[main.xs.length - 1];
+
+    // Stat tiles
+    if (eq.neutral) {
+      $('xstar').textContent = '—';
+      $('xstarD').textContent = 'a = 1 e s = 0,5: todo x é equilíbrio (caso neutro)';
+    } else if (xi === null) {
+      $('xstar').textContent = '—';
+      $('xstarD').textContent = 'a = 1: não há equilíbrio interior';
+    } else {
+      const st = eq.pts.find(p => p.x === xi);
+      $('xstar').textContent = fmt(xi);
+      $('xstarD').textContent = st && st.stable ? 'estável: coexistência' : 'instável: divisor de águas';
+    }
+    $('xT').textContent = fmt(xEnd);
+    $('xTD').textContent = `t = ${T}, partindo de x₀ = ${fmt(x0, 2)}`;
+    $('fate').textContent = fateOf(xEnd, x0, xi);
+    let why = '';
+    if (!eq.neutral && xi !== null && a > 1) why = x0 > xi ? 'x₀ está acima de x*' : x0 < xi ? 'x₀ está abaixo de x*' : 'x₀ está exatamente em x*';
+    else if (!eq.neutral && xi !== null && a < 1) why = 'a < 1: x converge para x*';
+    else if (eq.neutral) why = 'sem força de seleção';
+    else why = s > 0.5 ? 's > 0,5 favorece X' : 's < 0,5 favorece Y';
+    $('fateD').textContent = why;
+
+    drawTrajectories(main, xi, eq);
+    drawPhase(eq);
+    drawTable();
+  }
+
+  function drawTrajectories(main, xi, eq) {
+    const cv = $('cT'), { ctx, w, h } = setupCanvas(cv);
+    const { s, a, c, T } = state;
+    ctx.clearRect(0, 0, w, h);
+    const { X, Y } = axes(ctx, w, h, [0, T], [0, 1], ticks(T), [0, 0.25, 0.5, 0.75, 1],
+      'tempo t', 'fração x', v => fmt(v, 2));
+
+    // Contexto: leque de condições iniciais
+    ctx.strokeStyle = css('--context'); ctx.lineWidth = 1;
+    for (let k = 1; k < 20; k++) {
+      const r = simulate(k / 20, s, a, c, T, 400);
+      ctx.beginPath();
+      r.ts.forEach((t, i) => i ? ctx.lineTo(X(t), Y(r.xs[i])) : ctx.moveTo(X(t), Y(r.xs[i])));
+      ctx.stroke();
+    }
+    // Limiar
+    if (xi !== null && !eq.neutral) {
+      ctx.setLineDash([5, 4]); ctx.strokeStyle = css('--text-secondary'); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(X(0), Y(xi)); ctx.lineTo(X(T), Y(xi)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = css('--text-secondary'); ctx.font = '11px system-ui, sans-serif';
+      ctx.textAlign = 'right'; ctx.textBaseline = xi > 0.9 ? 'top' : 'bottom';
+      ctx.fillText(`x* = ${fmt(xi)}`, X(T) - 4, Y(xi) + (xi > 0.9 ? 4 : -4));
+    }
+    // Trajetória principal
+    ctx.strokeStyle = css('--series-1'); ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    main.ts.forEach((t, i) => i ? ctx.lineTo(X(t), Y(main.xs[i])) : ctx.moveTo(X(t), Y(main.xs[i])));
+    ctx.stroke();
+    cacheT = { main, X, Y, w, h, T };
+  }
+
+  function drawPhase(eq) {
+    const cv = $('cF'), { ctx, w, h } = setupCanvas(cv);
+    const { s, a, c } = state;
+    ctx.clearRect(0, 0, w, h);
+    const N = 400, xs = [], ys = [];
+    for (let i = 0; i <= N; i++) { const x = i / N; xs.push(x); ys.push(f(x, s, a, c)); }
+    let m = Math.max(...ys.map(Math.abs)); if (m < 1e-6) m = 0.05;
+    const yr = [-m * 1.15, m * 1.15];
+    const yt = [-m, -m / 2, 0, m / 2, m].map(v => +v.toPrecision(2));
+    const { X, Y } = axes(ctx, w, h, [0, 1], yr, [0, 0.2, 0.4, 0.6, 0.8, 1], yt,
+      'fração x', 'dx/dt', v => v.toLocaleString('pt-BR', { maximumSignificantDigits: 2 }));
+
+    // Linha zero, mais marcada
+    ctx.strokeStyle = css('--axis'); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(1), Y(0)); ctx.stroke();
+
+    // Setas de fluxo no eixo
+    ctx.fillStyle = css('--text-secondary');
+    for (let k = 1; k < 20; k++) {
+      const x = k / 20, v = f(x, s, a, c);
+      if (Math.abs(v) < m * 0.02) continue;
+      if (eq.pts.some(p => Math.abs(p.x - x) < 0.025)) continue;
+      const dir = v > 0 ? 1 : -1, px = X(x), py = Y(0);
+      ctx.beginPath();
+      ctx.moveTo(px + dir * 5, py); ctx.lineTo(px - dir * 3, py - 4); ctx.lineTo(px - dir * 3, py + 4);
+      ctx.closePath(); ctx.fill();
+    }
+
+    // Curva
+    ctx.strokeStyle = css('--series-1'); ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    xs.forEach((x, i) => i ? ctx.lineTo(X(x), Y(ys[i])) : ctx.moveTo(X(x), Y(ys[i])));
+    ctx.stroke();
+
+    // Equilíbrios
+    eq.pts.forEach(p => {
+      ctx.beginPath(); ctx.arc(X(p.x), Y(0), 5.5, 0, 2 * Math.PI);
+      ctx.fillStyle = css('--surface-1'); ctx.lineWidth = 2;
+      ctx.strokeStyle = css('--surface-1');
+      ctx.stroke(); // anel de superfície
+      ctx.beginPath(); ctx.arc(X(p.x), Y(0), 5, 0, 2 * Math.PI);
+      ctx.fillStyle = p.stable ? css('--stable') : css('--surface-1');
+      ctx.strokeStyle = css('--stable');
+      ctx.fill(); ctx.stroke();
+    });
+    cacheF = { xs, ys, X, Y, w, h, eq };
+  }
+
+  function drawTable() {
+    const { a, x0, c, T } = state;
+    const rows = [0.35, 0.50, 0.55, state.s]
+      .filter((v, i, arr) => arr.findIndex(u => Math.abs(u - v) < 1e-9) === i)
+      .sort((p, q) => p - q);
+    $('tbl').innerHTML = rows.map(s => {
+      const r = simulate(x0, s, a, c, T);
+      const xe = r.xs[r.xs.length - 1];
+      const xi = interior(s, a);
+      const cur = Math.abs(s - state.s) < 1e-9;
+      return `<tr${cur ? ' style="font-weight:600"' : ''}>
+        <td>${fmt(s, 2)}${cur ? ' (atual)' : ''}</td>
+        <td>${xi === null ? '—' : fmt(xi)}</td>
+        <td>${fmt(x0, 2)}</td>
+        <td>${fmt(xe)}</td>
+        <td>${fateOf(xe, x0, xi)}</td></tr>`;
+    }).join('');
+  }
+
+  // ---------- Hover ----------
+  function hover(cvId, tipId, fn) {
+    const cv = $(cvId), tip = $(tipId);
+    cv.addEventListener('mousemove', e => {
+      const r = cv.getBoundingClientRect(), mx = e.clientX - r.left;
+      const out = fn(mx);
+      if (!out) { tip.style.display = 'none'; return; }
+      redraw(cvId, out);
+      tip.innerHTML = out.html; tip.style.display = 'block';
+      const tw = tip.offsetWidth;
+      tip.style.left = Math.min(r.width - tw - 4, Math.max(4, out.px + 12)) + 'px';
+      tip.style.top = Math.max(4, out.py - 40) + 'px';
+    });
+    cv.addEventListener('mouseleave', () => { tip.style.display = 'none'; redraw(cvId, null); });
+  }
+
+  function redraw(cvId, mark) {
+    const eq = equilibria(state.s, state.a);
+    if (cvId === 'cT') drawTrajectories(cacheT.main, interior(state.s, state.a), eq);
+    else drawPhase(eq);
+    if (!mark) return;
+    const ctx = $(cvId).getContext('2d'), h = cvId === 'cT' ? cacheT.h : cacheF.h;
+    ctx.strokeStyle = css('--axis'); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(mark.px, PAD.t); ctx.lineTo(mark.px, h - PAD.b); ctx.stroke();
+    ctx.beginPath(); ctx.arc(mark.px, mark.py, 5, 0, 2 * Math.PI);
+    ctx.fillStyle = css('--series-1'); ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = css('--surface-1'); ctx.stroke();
+  }
+
+  hover('cT', 'tipT', mx => {
+    if (!cacheT) return null;
+    const { main, X, Y, w, T } = cacheT;
+    if (mx < PAD.l || mx > w - PAD.r) return null;
+    const t = (mx - PAD.l) / (w - PAD.l - PAD.r) * T;
+    const i = Math.round(t / T * (main.ts.length - 1));
+    const x = main.xs[i];
+    return { px: X(main.ts[i]), py: Y(x), html: `t = ${fmt(main.ts[i], 1)}<br><b>x = ${fmt(x)}</b>` };
+  });
+
+  hover('cF', 'tipF', mx => {
+    if (!cacheF) return null;
+    const { xs, ys, X, Y, w } = cacheF;
+    if (mx < PAD.l || mx > w - PAD.r) return null;
+    const i = Math.round((mx - PAD.l) / (w - PAD.l - PAD.r) * (xs.length - 1));
+    const v = ys[i];
+    const dir = Math.abs(v) < 1e-9 ? 'parado' : v > 0 ? 'x cresce →' : '← x diminui';
+    return { px: X(xs[i]), py: Y(v),
+      html: `x = ${fmt(xs[i])}<br><b>dx/dt = ${v.toLocaleString('pt-BR', { maximumSignificantDigits: 3 })}</b><br>${dir}` };
+  });
+
+  // ---------- Eventos ----------
+  ['s', 'a', 'x0', 'c', 'T'].forEach(id => $(id).addEventListener('input', render));
+  document.querySelectorAll('.presets button').forEach(b => b.addEventListener('click', () => {
+    const [s, a, x0] = b.dataset.p.split(',');
+    $('s').value = s; $('a').value = a; $('x0').value = x0;
+    render();
+  }));
+  window.addEventListener('resize', render);
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+
+  // Exposto para testes
+  window.AS = { f, simulate, interior, equilibria };
+  render();
+})();
+</script>
+</body>
+</html>
