@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abrams–Strogatz com difusão</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-0: #f6f6f4;
+    --surface-1: #ffffff;
+    --border: #e2e2e0;
+    --grid: #ececec;
+    --axis: #b5b5b5;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --series-1: #257de0;
+    --series-2: #f47230;
+    --accent-soft: #eef4fc;
+    /* divergente: língua Y (vermelho) ↔ mistura (cinza) ↔ língua X (azul) */
+    --div-y2: #a12a2b; --div-y1: #ee8a8a; --div-mid: #efefef; --div-x1: #84b9f3; --div-x2: #1757ac;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-0: #111111;
+      --surface-1: #191919;
+      --border: #2e2e2e;
+      --grid: #262626;
+      --axis: #555555;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --series-1: #338ced;
+      --series-2: #e76624;
+      --accent-soft: #1c2633;
+      --div-y2: #f19a9a; --div-y1: #9a3a3a; --div-mid: #383838; --div-x1: #1f5aa8; --div-x2: #9dc8f7;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  .viz-root {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--surface-0); color: var(--text-primary);
+    min-height: 100vh; padding: 20px;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-size: 21px; margin: 0 0 2px; font-weight: 650; }
+  .sub { color: var(--text-secondary); margin: 0; font-size: 13px; line-height: 1.5; }
+  .eq { font-family: "Cambria Math", "Times New Roman", serif; font-size: 16px; color: var(--text-primary); }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: flex-end; }
+  .group-label { font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+  .seg button, .btn {
+    font: inherit; font-size: 13px; padding: 6px 12px; border: 0; cursor: pointer;
+    background: var(--surface-1); color: var(--text-primary);
+  }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button[aria-pressed="true"] { background: var(--series-1); color: #fff; }
+  .btn { border: 1px solid var(--border); border-radius: 7px; }
+  .btn.primary { background: var(--series-1); color: #fff; border-color: var(--series-1); min-width: 92px; }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .presets button { font: inherit; font-size: 12px; padding: 5px 9px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+  .presets button:hover { border-color: var(--series-1); }
+  select { font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); }
+  .ctrl { min-width: 140px; flex: 1; max-width: 210px; }
+  .ctrl label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; gap: 6px; }
+  .ctrl .v { font-weight: 600; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--series-1); }
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+  .stat { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+  .stat .k { font-size: 12px; color: var(--text-secondary); }
+  .stat .n { font-size: 19px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .stat .d { font-size: 11.5px; color: var(--text-secondary); margin-top: 1px; line-height: 1.35; }
+  .main { display: grid; grid-template-columns: minmax(300px, 470px) 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 900px) { .main { grid-template-columns: 1fr; } }
+  .right { display: flex; flex-direction: column; gap: 14px; }
+  .head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .head h2 { font-size: 14px; margin: 0; font-weight: 600; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); align-items: center; }
+  .legend i { display: inline-block; width: 16px; border-top: 2px solid; vertical-align: middle; margin-right: 5px; }
+  .ramp { display: inline-block; width: 90px; height: 9px; vertical-align: middle; border-radius: 2px; margin: 0 5px; border: 1px solid var(--border);
+    background: linear-gradient(90deg, var(--div-y2), var(--div-y1), var(--div-mid), var(--div-x1), var(--div-x2)); }
+  .box { position: relative; }
+  canvas { display: block; width: 100%; }
+  #cM { aspect-ratio: 1 / 1; height: auto; cursor: crosshair; border-radius: 4px; }
+  #cS, #cT { height: 230px; }
+  .tip {
+    position: absolute; pointer-events: none; display: none; white-space: nowrap;
+    background: var(--surface-1); color: var(--text-primary);
+    border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
+    font-size: 12px; line-height: 1.45; font-variant-numeric: tabular-nums;
+    box-shadow: 0 2px 8px rgba(0,0,0,.12);
+  }
+  .hint { font-size: 12px; color: var(--text-secondary); margin-top: 8px; line-height: 1.45; }
+  .brush { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-top: 10px; }
+  .note { font-size: 13px; line-height: 1.55; color: var(--text-secondary); background: var(--accent-soft); border: 0; }
+  .note b { color: var(--text-primary); }
+  .note p { margin: 0 0 8px; } .note p:last-child { margin: 0; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="wrap">
+  <header>
+    <h1>Abrams–Strogatz com difusão (2D)</h1>
+    <p class="sub">
+      <span class="eq">∂x/∂t = D·∇²x + c·[(1−x)·x<sup>a</sup>·s − x·(1−x)<sup>a</sup>·(1−s)]</span>
+      &nbsp;·&nbsp; x(r, t) = fração local de falantes de X · grade de 128 × 128 células · bordas sem fluxo
+    </p>
+  </header>
+
+  <div class="card">
+    <div class="group-label">Cenários (ajustam a condição inicial e os parâmetros)</div>
+    <div class="presets" style="margin-bottom:14px">
+      <button data-p="strip,0.15,0.60,1.31,1,1">Minoria com mais status</button>
+      <button data-p="strip,0.85,0.40,1.31,1,1">Maioria com menos status</button>
+      <button data-p="island,4,0.60,2,1,1">Ilha pequena (r = 4)</button>
+      <button data-p="island,14,0.60,2,1,1">Ilha grande (r = 14)</button>
+      <button data-p="mosaic,0.5,0.50,1.31,1,1">Mosaico com s = 0,5</button>
+      <button data-p="mosaic,0.5,0.40,0.80,1,1">a &lt; 1 (coexistência)</button>
+      <button data-p="gradient,0,0.60,1.31,1,1" style="border-color:var(--series-1)">2ª mutação consonantal (leque renano)</button>
+    </div>
+    <div class="controls">
+      <div>
+        <div class="group-label">Execução</div>
+        <button class="btn primary" id="play">▶ Rodar</button>
+        <button class="btn" id="reset">↺ Reiniciar</button>
+      </div>
+      <div>
+        <div class="group-label">Condição inicial</div>
+        <select id="ic">
+          <option value="strip">Faixa de X à esquerda</option>
+          <option value="island">Ilha de X no centro</option>
+          <option value="mosaic">Mosaico aleatório</option>
+          <option value="noise">Ruído em torno de uma média</option>
+          <option value="empty">Tudo Y (desenhe X)</option>
+          <option value="gradient">Gradiente de status: 2ª mutação</option>
+        </select>
+      </div>
+      <div id="wordBox">
+        <div class="group-label">Palavra no mapa</div>
+        <select id="word"></select>
+      </div>
+      <div class="ctrl" id="icpBox">
+        <label for="icp"><span id="icpL">Cobertura de X</span><span class="v" id="icpv"></span></label>
+        <input type="range" id="icp" min="0" max="1" step="0.01" value="0.15">
+      </div>
+      <div class="ctrl" id="sBox">
+        <label for="s">Status s de X <span class="v" id="sv"></span></label>
+        <input type="range" id="s" min="0.01" max="0.99" step="0.01" value="0.6">
+      </div>
+      <div class="ctrl" id="betaBox">
+        <label for="beta">Gradiente β de s <span class="v" id="betav"></span></label>
+        <input type="range" id="beta" min="0.004" max="0.03" step="0.001" value="0.012">
+      </div>
+      <div class="ctrl">
+        <label for="a">Expoente a <span class="v" id="av"></span></label>
+        <input type="range" id="a" min="0.5" max="2.5" step="0.01" value="1.31">
+      </div>
+      <div class="ctrl">
+        <label for="D">Difusão D <span class="v" id="Dv"></span></label>
+        <input type="range" id="D" min="0" max="4" step="0.05" value="1">
+      </div>
+      <div class="ctrl">
+        <label for="c">Taxa c <span class="v" id="cv"></span></label>
+        <input type="range" id="c" min="0.1" max="2" step="0.05" value="1">
+      </div>
+      <div class="ctrl">
+        <label for="speed">Velocidade da animação <span class="v" id="speedv"></span></label>
+        <input type="range" id="speed" min="2" max="200" step="2" value="40">
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="ctrlCard" style="display:none">
+    <div class="head"><h2>Projeto de controle: mover a linha de Benrath (machen / maken)</h2></div>
+    <div class="controls">
+      <div>
+        <div class="group-label">Lei de controle</div>
+        <div class="seg" role="group">
+          <button id="lawOff" aria-pressed="true">desligado</button>
+          <button id="lawSMC" aria-pressed="false">sliding mode</button>
+          <button id="lawLin" aria-pressed="false">linearização</button>
+        </div>
+      </div>
+      <div class="ctrl">
+        <label for="pref"><span>Referência p<sub>ref</sub></span> <span class="v" id="prefv"></span></label>
+        <input type="range" id="pref" min="-12" max="12" step="0.5" value="8">
+      </div>
+      <div class="ctrl">
+        <label for="K">Ganho K <span class="v" id="Kv"></span></label>
+        <input type="range" id="K" min="0" max="0.15" step="0.005" value="0.12">
+      </div>
+      <div class="ctrl">
+        <label for="phi">Camada-limite φ <span class="v" id="phiv"></span></label>
+        <input type="range" id="phi" min="-3" max="0" step="0.1" value="-0.5">
+      </div>
+    </div>
+    <div class="hint" id="ctrlEq"></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="k">Tempo t</div><div class="n" id="tv">0</div><div class="d" id="tvD"></div></div>
+    <div class="stat"><div class="k" id="mvK">Fração média de X</div><div class="n" id="mv"></div><div class="d" id="mvD"></div></div>
+    <div class="stat"><div class="k" id="odeK">Previsão sem espaço (EDO)</div><div class="n" id="ode"></div><div class="d" id="odeD"></div></div>
+    <div class="stat"><div class="k" id="pdeK">Previsão com espaço (frente reta)</div><div class="n" id="pde"></div><div class="d" id="pdeD"></div></div>
+    <div class="stat"><div class="k" id="vfK">Avanço da interface de X</div><div class="n" id="vf"></div><div class="d" id="vfD"></div></div>
+  </div>
+
+  <div class="main">
+    <div class="card">
+      <div class="head">
+        <h2>Mapa de x(r, t)</h2>
+        <div class="legend"><span><span id="legY">Y</span><span class="ramp"></span><span id="legX">X</span></span></div>
+      </div>
+      <div class="box"><canvas id="cM"></canvas><div class="tip" id="tipM"></div></div>
+      <div class="brush">
+        <div>
+          <div class="group-label">Pincel</div>
+          <div class="seg" role="group">
+            <button id="brX" aria-pressed="true">pinta X</button>
+            <button id="brY" aria-pressed="false">pinta Y</button>
+          </div>
+        </div>
+        <div class="ctrl">
+          <label for="br">Raio do pincel <span class="v" id="brv"></span></label>
+          <input type="range" id="br" min="1" max="20" step="1" value="6">
+        </div>
+        <div class="ctrl">
+          <label for="row"><span id="rowL">Linha do corte</span> <span class="v" id="rowv"></span></label>
+          <input type="range" id="row" min="0" max="127" step="1" value="64">
+        </div>
+      </div>
+      <div class="hint">Clique e arraste no mapa para pintar. Com Shift pressionado, o pincel usa a outra língua.
+        A linha tracejada marca o corte mostrado ao lado.</div>
+    </div>
+
+    <div class="right">
+      <div class="card">
+        <div class="head">
+          <h2 id="secT">Corte horizontal: x ao longo da linha marcada</h2>
+          <div class="legend">
+            <span><i style="border-color:var(--series-1)"></i>x no corte</span>
+            <span id="secS" style="display:none"><i style="border-color:var(--series-2)"></i>status s(y)</span>
+            <span><i style="border-color:var(--text-secondary);border-top-style:dashed"></i><span id="secThr">limiar x*</span></span>
+          </div>
+        </div>
+        <div class="box"><canvas id="cS"></canvas><div class="tip" id="tipS"></div></div>
+      </div>
+      <div class="card">
+        <div class="head">
+          <h2>Fração média de X no tempo</h2>
+          <div class="legend">
+            <span><i style="border-color:var(--series-1)"></i>com espaço (média do mapa)</span>
+            <span id="legO"><i style="border-color:var(--series-2)"></i>sem espaço (EDO a partir da mesma média)</span>
+            <span id="legXs"><i style="border-color:var(--text-secondary);border-top-style:dashed"></i>x*</span>
+          </div>
+        </div>
+        <div class="box"><canvas id="cT"></canvas><div class="tip" id="tipT"></div></div>
+      </div>
+      <div class="card" id="pCard" style="display:none">
+        <div class="head">
+          <h2>Saída p: deslocamento da linha de Benrath</h2>
+          <div class="legend">
+            <span><i style="border-color:var(--series-1)"></i>p medido</span>
+            <span><i style="border-color:var(--text-secondary);border-top-style:dashed"></i>p<sub>ref</sub></span>
+          </div>
+        </div>
+        <div class="box"><canvas id="cP" style="height:190px"></canvas></div>
+      </div>
+      <div class="card" id="uCard" style="display:none">
+        <div class="head">
+          <h2>Entrada u: campanha de prestígio</h2>
+          <div class="legend">
+            <span><i style="border-color:var(--series-2)"></i>u</span>
+            <span><i style="border-color:var(--text-secondary);border-top-style:dashed"></i>limite |u| = 0,15</span>
+          </div>
+        </div>
+        <div class="box"><canvas id="cU" style="height:150px"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card note">
+    <p><b>Sem espaço (D = 0 ou EDO)</b>, com a &gt; 1, o modelo é biestável. Quem vence depende de a fração inicial estar
+    acima ou abaixo de x*. Por isso uma minoria só sobrevive se começar acima do limiar.</p>
+    <p><b>Com difusão e a &gt; 1</b>, regiões de X e de Y ficam separadas por frentes. Uma frente reta anda no sentido dado pelo sinal de
+    ∫₀¹ f(x) dx = c·(2s − 1) / [(a + 1)(a + 2)]. <b>A língua de maior status avança</b>, seja qual for a, e mesmo começando como minoria.
+    A maioria inicial deixa de decidir o resultado, e o tamanho do domínio passa a contar no lugar dela.
+    Para a = 2 a reação vira c·x(1−x)(x − (1−s)), e a velocidade é exata: <b>v = √(D·c/2)·(2s − 1)</b>.</p>
+    <p><b>Curvatura (2D).</b> Uma ilha circular de raio R se move com velocidade aproximada v − D/R. Ilhas menores que o raio crítico
+    R<sub>c</sub> ≈ D/v encolhem mesmo com a língua de maior status. Com s = 0,5 a frente reta fica parada e só a curvatura age:
+    o mosaico engrossa devagar, como em separação de fases.</p>
+    <p><b>Com a &lt; 1</b>, x* é estável e a difusão só uniformiza o mapa em torno da mistura x*.</p>
+    <p><b>Gradiente de status (2ª mutação consonantal).</b> Com s constante a frente nunca para. Se o prestígio da forma
+    deslocada (alto alemão, X) cai rumo ao norte, s(y) = ½ + β·(y − y*), a frente sobe do sul e <b>trava onde s = ½</b>, porque ali
+    ∫f = 0. A linha travada é a isoglossa. Cada palavra tem o seu y* (ich/ik, machen/maken, Dorf/dorp, das/dat, Apfel/appel),
+    e as linhas juntas formam o leque renano: um feixe no leste que se abre no oeste. As linhas tracejadas são a previsão s = ½ e as
+    contínuas são a simulação. O β muda a rapidez do travamento, não o lugar. A geometria do leque é ilustrativa, não é um mapa.</p>
+    <p><b>Controle.</b> A entrada u (campanha de prestígio, |u| ≤ 0,15) soma-se ao status de machen/maken em todo o mapa. A saída p é o
+    deslocamento médio da linha de Benrath em relação à posição nominal, em células (positivo = norte). Perto do travamento,
+    ṗ ≈ κ·[u − β·p]. O controlador usa um modelo <b>errado de propósito</b>: acha que a linha fica 4 células mais ao norte
+    (p̂₀ = 4), então o erro de modelo é Δ = β·4. O sliding mode, u = β(p − p̂₀) − K·sat(e/φ), garante alcance se K &gt; Δ e deixa
+    erro de regime φΔ/K. A linearização, u = β(p − p̂₀) − k·e com k = 0,05, deixa erro Δ/k. Com K &lt; Δ a linha escapa até u saturar.
+    Ligue o controle depois que as linhas travarem.</p>
+    <p><b>Limitações numéricas.</b> Esquema explícito com Δt ≤ 0,2/D, x truncado em [0, 1] e grade de espaçamento 1.
+    Frentes mais estreitas que uma célula (D pequeno diante de c) sofrem <i>pinning</i>, um travamento numérico que não existe no modelo contínuo.</p>
+  </div>
+</div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const fmt = (v, d = 2) => v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const root = document.querySelector('.viz-root');
+  const css = n => getComputedStyle(root).getPropertyValue(n).trim();
+
+  // ---------- Grade e estado ----------
+  const N = 128, NN = N * N;
+  let X = new Float64Array(NN), Xn = new Float64Array(NN);
+  let t = 0, running = false, brush = 'X', P = {};
+  let xo = 0;                    // EDO sem espaço
+  let series = [], nextSample = 0, sampleDt = 0.5;
+  let iface = [], nextIface = 0, lastIface = null;
+
+  // ---------- 2ª mutação: palavras e gradiente de status ----------
+  // y cresce para o sul (linha 0 = norte). X = forma deslocada (alto alemão), que nasce no sul.
+  // Cada palavra trava na linha y*(i): um feixe no leste (direita) que se abre no oeste (esquerda).
+  const WORDS = [
+    { nome: 'ich / ik', linha: 'linha de Uerdingen', jW: 26 },
+    { nome: 'machen / maken', linha: 'linha de Benrath', jW: 40 },
+    { nome: 'Dorf / dorp', linha: '', jW: 54 },
+    { nome: 'das / dat', linha: '', jW: 68 },
+    { nome: 'Apfel / appel', linha: 'linha de Speyer', jW: 84 },
+  ];
+  const J_EAST = 50;
+  let words = [], sel = 1;
+  const gradMode = () => $('ic').value === 'gradient';
+  function jstarCols(w) {
+    const js = new Float64Array(N), i0 = 0.12 * N, i1 = 0.68 * N;
+    for (let i = 0; i < N; i++) {
+      const u = Math.min(1, Math.max(0, (i - i0) / (i1 - i0))), g = 1 - u * u * (3 - 2 * u);   // 1 no oeste, 0 no leste
+      js[i] = J_EAST + (w.jW - J_EAST) * g;
+    }
+    return js;
+  }
+  function fillS(w) {
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++)
+      w.S[j * N + i] = Math.min(0.98, Math.max(0.02, 0.5 + P.beta * (j - w.js[i])));
+  }
+
+  // ---------- Controle da linha de Benrath ----------
+  const CW = 1, P_HAT0 = 4, K_LIN = 0.05, U_MAX = 0.15;
+  let law = 'off', u = 0, pMeas = null, ctrlSeries = [], nextCtrl = 0;
+  const clamp1 = v => v < -1 ? -1 : v > 1 ? 1 : v;
+  const ctrlOn = () => words.length > 0 && law !== 'off';
+  // p = deslocamento médio da isoglossa em relação à posição nominal (positivo = norte)
+  function measureP() {
+    const w = words[CW]; if (!w) return null;
+    const cl = contour(w.A); let s = 0, n = 0;
+    cl.forEach((y, i) => { if (y !== null) { s += w.js[i] - y; n++; } });
+    return n > N / 2 ? s / n : null;
+  }
+  function control() {
+    pMeas = measureP();
+    if (!ctrlOn() || pMeas === null) { u = 0; return; }
+    const e = pMeas - P.pref, ueq = P.beta * (pMeas - P_HAT0);
+    const v = law === 'smc' ? ueq - P.K * clamp1(e / P.phi) : ueq - K_LIN * e;
+    u = Math.min(U_MAX, Math.max(-U_MAX, v));
+  }
+
+  function readParams() {
+    P = { s: +$('s').value, a: +$('a').value, D: +$('D').value, c: +$('c').value, beta: +$('beta').value,
+          speed: +$('speed').value, icp: +$('icp').value, row: +$('row').value, br: +$('br').value,
+          pref: +$('pref').value, K: +$('K').value, phi: Math.pow(10, +$('phi').value) };
+    $('prefv').textContent = `${fmt(P.pref, 1)} células ${P.pref > 0 ? 'ao norte' : P.pref < 0 ? 'ao sul' : ''}`;
+    $('Kv').textContent = fmt(P.K, 3); $('phiv').textContent = P.phi < 0.01 ? fmt(P.phi, 3) : fmt(P.phi, 2);
+    const Dl = P.beta * P_HAT0;
+    $('ctrlEq').innerHTML = law === 'smc'
+      ? `u = β(p − p̂₀) − K·sat(e/φ), e = p − p<sub>ref</sub>, p̂₀ = 4 (real: 0). Erro de modelo Δ = β·4 = ${fmt(Dl, 3)}. `
+        + (P.K > Dl ? `K &gt; Δ: alcança, com erro de regime φΔ/K = ${fmt(P.phi * Dl / P.K, 3)} célula.` : `<b>K ≤ Δ: não garante alcance; a linha escapa até u saturar.</b>`)
+      : law === 'lin'
+      ? `u = β(p − p̂₀) − k·e, k = 0,05, mesmo modelo errado. Erro de regime Δ/k = ${fmt(Dl / K_LIN, 2)} célula.`
+      : 'Controle desligado: u = 0 e a linha trava na posição nominal (p = 0). Escolha uma lei para mover a isoglossa.';
+    $('sv').textContent = fmt(P.s); $('av').textContent = fmt(P.a); $('Dv').textContent = fmt(P.D);
+    $('cv').textContent = fmt(P.c); $('speedv').textContent = `${P.speed} t/s`;
+    $('betav').textContent = fmt(P.beta, 3);
+    $('rowv').textContent = P.row; $('brv').textContent = P.br;
+    const ic = $('ic').value, gm = ic === 'gradient';
+    $('sBox').style.display = gm ? 'none' : '';
+    $('betaBox').style.display = gm ? '' : 'none';
+    $('wordBox').style.display = gm ? '' : 'none';
+    $('rowL').textContent = gm ? 'Coluna do corte' : 'Linha do corte';
+    $('legY').textContent = gm ? 'baixo alemão (Y)' : 'Y';
+    $('legX').textContent = gm ? 'alto alemão (X)' : 'X';
+    $('secT').textContent = gm ? 'Corte vertical: x de norte a sul na coluna marcada' : 'Corte horizontal: x ao longo da linha marcada';
+    $('secS').style.display = gm ? '' : 'none';
+    $('secThr').textContent = gm ? 'isoglossa prevista (s = ½)' : 'limiar x*';
+    $('legO').style.display = gm ? 'none' : '';
+    $('legXs').style.display = gm ? 'none' : '';
+    $('ctrlCard').style.display = gm ? '' : 'none';
+    $('pCard').style.display = $('uCard').style.display = gm && law !== 'off' ? '' : 'none';
+    $('icpBox').style.visibility = ic === 'empty' || gm ? 'hidden' : 'visible';
+    $('icpL').textContent = { strip: 'Cobertura de X', island: 'Raio da ilha', mosaic: 'Fração de X', noise: 'Média de x' }[ic] || '';
+    $('icpv').textContent = ic === 'island' ? fmt(icRadius(), 0) : fmt(P.icp);
+  }
+  const icRadius = () => Math.round(2 + P.icp * 38);       // 2 a 40 células
+  const radiusToIcp = r => (r - 2) / 38;
+
+  // ---------- Modelo ----------
+  function f(x, s, a, c) {
+    if (x <= 0 || x >= 1) return 0;
+    return c * ((1 - x) * Math.pow(x, a) * s - x * Math.pow(1 - x, a) * (1 - s));
+  }
+  const interior = (s, a) => Math.abs(a - 1) < 1e-9 ? null : 1 / (1 + Math.pow(s / (1 - s), 1 / (a - 1)));
+
+  // ---------- Condições iniciais ----------
+  function initial() {
+    const ic = $('ic').value;
+    words = [];
+    if (ic === 'gradient') {
+      words = WORDS.map(w => {
+        const o = { ...w, A: new Float64Array(NN), B: new Float64Array(NN), S: new Float64Array(NN) };
+        o.js = jstarCols(o); fillS(o);
+        for (let j = N - 10; j < N; j++) for (let i = 0; i < N; i++) o.A[j * N + i] = 1;   // faixa ao sul
+        return o;
+      });
+      X = words[sel].A; Xn = words[sel].B;
+      return;
+    }
+    if (ic === 'strip') {
+      const w = P.icp * N;
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) X[j * N + i] = i + 0.5 < w ? 1 : 0;
+    } else if (ic === 'island') {
+      const R = icRadius(), c0 = (N - 1) / 2;
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const d = Math.hypot(i - c0, j - c0);
+        X[j * N + i] = 0.5 * (1 - Math.tanh((d - R) / 1.0));   // borda suave
+      }
+    } else if (ic === 'mosaic') {
+      // campo aleatório suave (interpolação bilinear de uma grade grossa), cortado no quantil certo
+      const G = 9, g = Array.from({ length: G * G }, Math.random), v = new Float64Array(NN);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const gx = i / (N - 1) * (G - 1), gy = j / (N - 1) * (G - 1);
+        const i0 = Math.min(G - 2, Math.floor(gx)), j0 = Math.min(G - 2, Math.floor(gy)), fx = gx - i0, fy = gy - j0;
+        v[j * N + i] = g[j0 * G + i0] * (1 - fx) * (1 - fy) + g[j0 * G + i0 + 1] * fx * (1 - fy)
+                     + g[(j0 + 1) * G + i0] * (1 - fx) * fy + g[(j0 + 1) * G + i0 + 1] * fx * fy;
+      }
+      const sorted = Float64Array.from(v).sort();
+      const thr = sorted[Math.min(NN - 1, Math.max(0, Math.floor((1 - P.icp) * NN)))];
+      for (let k = 0; k < NN; k++) X[k] = P.icp >= 1 ? 1 : P.icp <= 0 ? 0 : (v[k] >= thr ? 1 : 0);
+    } else if (ic === 'noise') {
+      for (let k = 0; k < NN; k++) X[k] = Math.min(1, Math.max(0, P.icp + 0.2 * (Math.random() - 0.5)));
+    } else X.fill(0);
+  }
+
+  const mean = () => { let s = 0; for (let k = 0; k < NN; k++) s += X[k]; return s / NN; };
+
+  function clearHistory() {
+    iface = []; nextIface = t; lastIface = null;
+  }
+  function reset() {
+    readParams();
+    t = 0; initial();
+    xo = mean(); u = 0; ctrlSeries = [];
+    series = []; nextSample = 0;
+    clearHistory(); sample();
+  }
+
+  // ---------- Integração ----------
+  function stepField(A, B, dt, S, du = 0) {
+    const k = P.D, { s, a, c } = P;
+    for (let j = 0; j < N; j++) {
+      const jm = j === 0 ? 1 : j - 1, jp = j === N - 1 ? N - 2 : j + 1;   // bordas sem fluxo (espelho)
+      for (let i = 0; i < N; i++) {
+        const im = i === 0 ? 1 : i - 1, ip = i === N - 1 ? N - 2 : i + 1;
+        const id = j * N + i, x = A[id];
+        const lap = A[j * N + im] + A[j * N + ip] + A[jm * N + i] + A[jp * N + i] - 4 * x;
+        if (lap === 0 && (x === 0 || x === 1)) { B[id] = x; continue; }   // longe das frentes nada muda
+        let sl = S ? S[id] : s;
+        if (du) sl = Math.min(0.99, Math.max(0.01, sl + du));
+        let v = x + dt * (k * lap + f(x, sl, a, c));
+        B[id] = v < 1e-9 ? 0 : v > 1 - 1e-9 ? 1 : v;
+      }
+    }
+  }
+  function step(dt) {
+    if (words.length) {
+      control();
+      words.forEach((w, k) => { stepField(w.A, w.B, dt, w.S, k === CW ? u : 0); const tmp = w.A; w.A = w.B; w.B = tmp; });
+      X = words[sel].A; Xn = words[sel].B;
+    } else {
+      stepField(X, Xn, dt, null);
+      [X, Xn] = [Xn, X];
+    }
+    xo = Math.min(1, Math.max(0, xo + dt * f(xo, P.s, P.a, P.c)));
+    t += dt;
+  }
+
+  // Isoglossa simulada: em cada coluna, a primeira travessia de x = 0,5 vindo do norte
+  function contour(A) {
+    const out = new Array(N).fill(null);
+    for (let i = 0; i < N; i++) for (let j = 0; j < N - 1; j++) {
+      const p = A[j * N + i], q = A[(j + 1) * N + i];
+      if (p < 0.5 && q >= 0.5) { out[i] = j + (0.5 - p) / (q - p); break; }
+    }
+    return out;
+  }
+  function isoError(w) {
+    const cl = contour(w.A); let sum = 0, n = 0;
+    cl.forEach((y, i) => { if (y !== null) { sum += Math.abs(y - w.js[i]); n++; } });
+    return n ? { err: sum / n, cols: n } : null;
+  }
+
+  let lastStepsCapped = false;
+  function advance(simTime) {
+    const dtMax = Math.min(P.D > 0 ? 0.2 / P.D : 1, 0.1 / P.c);
+    let n = Math.ceil(simTime / dtMax);
+    const cap = words.length ? 8 : 25;          // 5 palavras = 5 campos: menos passos por quadro
+    lastStepsCapped = n > cap;
+    if (n > cap) { n = cap; simTime = n * dtMax; }
+    const dt = simTime / n;
+    for (let q = 0; q < n; q++) { step(dt); sample(); }
+  }
+
+  // Posição da interface no corte (cruzamento de x = 0,5) e orientação (X à esquerda ou à direita)
+  function interfaceOnRow() {
+    const r = P.row * N, hits = [];
+    for (let i = 0; i < N - 1; i++) {
+      const p = X[r + i] - 0.5, q = X[r + i + 1] - 0.5;
+      if (p === q) continue;
+      if (p >= 0 !== q >= 0) hits.push({ x: i + p / (p - q), orient: p > q ? 1 : -1 });
+    }
+    if (!hits.length) return null;
+    if (lastIface === null) return hits[0];
+    return hits.reduce((b, h) => Math.abs(h.x - lastIface) < Math.abs(b.x - lastIface) ? h : b);
+  }
+
+  function sample() {
+    if (t >= nextSample - 1e-12) {
+      series.push({ t, m: mean(), o: words.length ? NaN : xo });
+      if (ctrlOn() && pMeas !== null) {
+        ctrlSeries.push({ t, p: pMeas, r: P.pref, u });
+        if (ctrlSeries.length > 1500) ctrlSeries = ctrlSeries.filter((_, k) => k % 2 === 0);
+      }
+      if (series.length > 1500) series = series.filter((_, k) => k % 2 === 0);
+      nextSample = t + sampleDt;
+    }
+    if (t >= nextIface - 1e-12) {
+      const h = interfaceOnRow();
+      if (h && (lastIface === null || Math.abs(h.x - lastIface) < 4)) {
+        iface.push({ t, x: h.x, orient: h.orient }); lastIface = h.x;
+      } else if (!h) lastIface = null;
+      nextIface = t + 0.5;
+    }
+  }
+
+  function measuredAdvance() {
+    if (P.a < 1 - 1e-9 || P.D === 0) return null;   // sem frentes nesses regimes
+    const pts = iface.filter(p => p.x > 2 && p.x < N - 3);
+    if (pts.length < 8) return null;
+    const tEnd = pts[pts.length - 1].t, t0 = tEnd - (tEnd - pts[0].t) / 2;
+    const w = pts.filter(p => p.t >= t0);
+    if (w.length < 6 || w[w.length - 1].t - w[0].t < 5) return null;
+    const mt = w.reduce((s, p) => s + p.t, 0) / w.length, mx = w.reduce((s, p) => s + p.x, 0) / w.length;
+    let num = 0, den = 0;
+    w.forEach(p => { num += (p.t - mt) * (p.x - mx); den += (p.t - mt) ** 2; });
+    if (!den) return null;
+    return (num / den) * w[w.length - 1].orient;   // > 0: X avança
+  }
+
+  // ---------- Desenho ----------
+  let LUT = null;
+  function buildLUT() {
+    const hex = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
+    const st = ['--div-y2', '--div-y1', '--div-mid', '--div-x1', '--div-x2'].map(n => hex(css(n)));
+    LUT = new Uint8ClampedArray(256 * 3);
+    for (let k = 0; k < 256; k++) {
+      const v = k / 255 * 4, j = Math.min(3, Math.floor(v)), fr = v - j;
+      for (let c = 0; c < 3; c++) LUT[k * 3 + c] = st[j][c] + (st[j + 1][c] - st[j][c]) * fr;
+    }
+  }
+  const off = document.createElement('canvas'); off.width = N; off.height = N;
+  const offCtx = off.getContext('2d'), img = offCtx.createImageData(N, N);
+
+  function setup(cv) {
+    const dpr = window.devicePixelRatio || 1, r = cv.getBoundingClientRect();
+    const W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, r.width, r.height);
+    return { ctx, w: r.width, h: r.height };
+  }
+
+  let hoverM = null, hoverS = null, hoverT = null;
+
+  function drawMap() {
+    const { ctx, w, h } = setup($('cM'));
+    for (let k = 0; k < NN; k++) {
+      const q = Math.round(X[k] * 255) * 3, o = k * 4;
+      img.data[o] = LUT[q]; img.data[o + 1] = LUT[q + 1]; img.data[o + 2] = LUT[q + 2]; img.data[o + 3] = 255;
+    }
+    offCtx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(off, 0, 0, w, h);
+    if (words.length) drawIsoglosses(ctx, w, h);
+    // linha do corte (vertical no modo gradiente)
+    ctx.setLineDash([6, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = css('--text-primary');
+    ctx.beginPath();
+    if (words.length) { const xc = (P.row + 0.5) / N * w; ctx.moveTo(xc, 0); ctx.lineTo(xc, h); }
+    else { const yRow = (P.row + 0.5) / N * h; ctx.moveTo(0, yRow); ctx.lineTo(w, yRow); }
+    ctx.stroke(); ctx.setLineDash([]);
+    const tip = $('tipM');
+    if (hoverM) {
+      const { mx, my } = hoverM, i = Math.min(N - 1, Math.floor(mx / w * N)), j = Math.min(N - 1, Math.floor(my / h * N));
+      ctx.strokeStyle = css('--text-primary'); ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(mx, my, P.br / N * w, 0, 2 * Math.PI); ctx.stroke();
+      tip.innerHTML = `célula (${i}, ${j})<br><b>x = ${fmt(X[j * N + i], 3)}</b>`;
+      tip.style.display = 'block';
+      tip.style.left = (mx + 14 + tip.offsetWidth > w ? mx - tip.offsetWidth - 14 : mx + 14) + 'px';
+      tip.style.top = Math.max(4, my - 44) + 'px';
+    } else tip.style.display = 'none';
+  }
+
+  function ctrlRefDraw(ctx, Xc, Yc, wd) {
+    ctx.save();
+    ctx.setLineDash([8, 5]); ctx.lineWidth = 2.5; ctx.strokeStyle = css('--series-2');
+    ctx.beginPath(); for (let i = 0; i < N; i++) { const y = Yc(wd.js[i] - P.pref); i ? ctx.lineTo(Xc(i), y) : ctx.moveTo(Xc(i), y); }
+    ctx.stroke(); ctx.restore();
+  }
+
+  // gráfico simples no tempo para o controle
+  function drawCtrlChart(id, key, color, yr, extra) {
+    const { ctx, w, h } = setup($(id));
+    const tLo = ctrlSeries.length ? ctrlSeries[0].t : 0, tHi = Math.max(tLo + 1, ctrlSeries.length ? ctrlSeries[ctrlSeries.length - 1].t : 1);
+    const { Xs, Ys } = frame(ctx, w, h, [tLo, tHi], yr, niceTicks(tLo, tHi, 5), niceTicks(yr[0], yr[1], 4),
+      'tempo t', key === 'p' ? 'p (células)' : 'u', v => fmt(v, 0), v => fmt(v, key === 'p' ? 0 : 2));
+    extra(ctx, Xs, Ys, tLo, tHi);
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.beginPath();
+    ctrlSeries.forEach((q, k) => k ? ctx.lineTo(Xs(q.t), Ys(q[key])) : ctx.moveTo(Xs(q.t), Ys(q[key])));
+    ctx.stroke();
+  }
+  function drawCtrl() {
+    if (!ctrlOn()) return;
+    const dash = css('--text-secondary');
+    let lo = -2, hi = 2;
+    ctrlSeries.forEach(q => { lo = Math.min(lo, q.p, q.r); hi = Math.max(hi, q.p, q.r); });
+    lo = Math.max(-15, Math.floor(lo - 1)); hi = Math.min(15, Math.ceil(hi + 1));
+    drawCtrlChart('cP', 'p', css('--series-1'), [lo, hi], (ctx, Xs, Ys) => {
+      ctx.setLineDash([5, 4]); ctx.strokeStyle = dash; ctx.lineWidth = 1.5; ctx.beginPath();
+      ctrlSeries.forEach((q, k) => k ? ctx.lineTo(Xs(q.t), Ys(q.r)) : ctx.moveTo(Xs(q.t), Ys(q.r)));
+      ctx.stroke(); ctx.setLineDash([]);
+    });
+    drawCtrlChart('cU', 'u', css('--series-2'), [-0.18, 0.18], (ctx, Xs, Ys, tLo, tHi) => {
+      ctx.setLineDash([5, 4]); ctx.strokeStyle = dash; ctx.lineWidth = 1;
+      [-U_MAX, U_MAX].forEach(v => { ctx.beginPath(); ctx.moveTo(Xs(tLo), Ys(v)); ctx.lineTo(Xs(tHi), Ys(v)); ctx.stroke(); });
+      ctx.setLineDash([]);
+    });
+  }
+
+  function drawIsoglosses(ctx, w, h) {
+    const Xc = i => (i + 0.5) / N * w, Yc = j => (j + 0.5) / N * h;
+    const ink = css('--text-primary'), halo = css('--surface-1');
+    words.forEach((wd, k) => {
+      const on = k === sel;
+      // previsão: linha s = 1/2
+      ctx.setLineDash([4, 4]); ctx.lineWidth = 1; ctx.strokeStyle = ink; ctx.globalAlpha = on ? 0.9 : 0.45;
+      ctx.beginPath(); for (let i = 0; i < N; i++) i ? ctx.lineTo(Xc(i), Yc(wd.js[i])) : ctx.moveTo(Xc(i), Yc(wd.js[i]));
+      ctx.stroke(); ctx.setLineDash([]);
+      // simulação: contorno x = 0,5
+      const cl = contour(wd.A);
+      ctx.lineWidth = on ? 2.5 : 1.5; ctx.globalAlpha = on ? 1 : 0.6; ctx.beginPath();
+      let pen = false;
+      cl.forEach((y, i) => { if (y === null) { pen = false; return; } pen ? ctx.lineTo(Xc(i), Yc(y)) : ctx.moveTo(Xc(i), Yc(y)); pen = true; });
+      ctx.stroke(); ctx.globalAlpha = 1;
+      // referência do controle: linha nominal deslocada p_ref células ao norte
+      if (k === CW && ctrlOn()) {
+        ctrlRefDraw(ctx, Xc, Yc, wd);
+      }
+      // rótulo no oeste, na altura prevista
+      ctx.font = `${on ? 600 : 400} 11px system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+      const ty = Yc(wd.js[2]) - 3;
+      ctx.lineWidth = 3; ctx.strokeStyle = halo; ctx.strokeText(wd.nome, 6, ty);
+      ctx.fillStyle = ink; ctx.fillText(wd.nome, 6, ty);
+    });
+    ctx.font = '600 12px system-ui, sans-serif'; ctx.textAlign = 'right'; ctx.lineWidth = 3; ctx.strokeStyle = halo; ctx.fillStyle = ink;
+    ctx.textBaseline = 'top'; ctx.strokeText('N · baixo alemão', w - 6, 6); ctx.fillText('N · baixo alemão', w - 6, 6);
+    ctx.textBaseline = 'bottom'; ctx.strokeText('S · alto alemão', w - 6, h - 6); ctx.fillText('S · alto alemão', w - 6, h - 6);
+    ctx.textAlign = 'left'; ctx.font = '11px system-ui, sans-serif';
+    ctx.strokeText('oeste: o leque se abre', 6, h - 6); ctx.fillText('oeste: o leque se abre', 6, h - 6);
+  }
+
+  const PAD = { l: 46, r: 14, t: 10, b: 32 };
+  function frame(ctx, w, h, xr, yr, xt, yt, xl, yl, xf, yf) {
+    const Xs = v => PAD.l + (v - xr[0]) / (xr[1] - xr[0]) * (w - PAD.l - PAD.r);
+    const Ys = v => PAD.t + (1 - (v - yr[0]) / (yr[1] - yr[0])) * (h - PAD.t - PAD.b);
+    ctx.font = '11px system-ui, sans-serif'; ctx.lineWidth = 1;
+    ctx.strokeStyle = css('--grid'); ctx.fillStyle = css('--text-secondary');
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    yt.forEach(v => { ctx.beginPath(); ctx.moveTo(PAD.l, Ys(v)); ctx.lineTo(w - PAD.r, Ys(v)); ctx.stroke(); ctx.fillText(yf(v), PAD.l - 6, Ys(v)); });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    xt.forEach(v => ctx.fillText(xf(v), Xs(v), h - PAD.b + 6));
+    ctx.fillText(xl, (PAD.l + w - PAD.r) / 2, h - 12);
+    ctx.save(); ctx.translate(11, (PAD.t + h - PAD.b) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(yl, 0, -6); ctx.restore();
+    return { Xs, Ys };
+  }
+  function niceTicks(lo, hi, n = 5) {
+    const raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw || 1)));
+    const st = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
+    const out = []; for (let v = Math.ceil(lo / st) * st; v <= hi + 1e-9; v += st) out.push(+v.toFixed(6));
+    return out;
+  }
+  function thresholdLine(ctx, Xs, Ys, x0, x1) {
+    if (words.length) return;
+    const xi = interior(P.s, P.a);
+    if (xi === null) return;
+    ctx.setLineDash([5, 4]); ctx.strokeStyle = css('--text-secondary'); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(Xs(x0), Ys(xi)); ctx.lineTo(Xs(x1), Ys(xi)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = css('--text-secondary'); ctx.font = '11px system-ui, sans-serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = xi > 0.85 ? 'top' : 'bottom';
+    ctx.fillText(`x* = ${fmt(xi, 3)}`, Xs(x0) + 4, Ys(xi) + (xi > 0.85 ? 3 : -3));
+  }
+
+  function drawSectionGrad() {
+    const { ctx, w, h } = setup($('cS'));
+    const wd = words[sel], col = P.row;
+    const { Xs, Ys } = frame(ctx, w, h, [0, N - 1], [0, 1], niceTicks(0, N - 1, 6), [0, 0.25, 0.5, 0.75, 1],
+      'posição de norte (0) a sul (127), em células', 'x  ·  s', v => fmt(v, 0), v => fmt(v, 2));
+    const yp = wd.js[col];
+    ctx.setLineDash([5, 4]); ctx.strokeStyle = css('--text-secondary'); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(Xs(yp), PAD.t); ctx.lineTo(Xs(yp), h - PAD.b); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(Xs(0), Ys(0.5)); ctx.lineTo(Xs(N - 1), Ys(0.5)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = css('--text-secondary'); ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText(`y* = ${fmt(yp, 1)} (s = ½)`, Xs(yp) + 4, PAD.t + 2);
+    const path = (get, color) => {
+      ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.beginPath();
+      for (let j = 0; j < N; j++) j ? ctx.lineTo(Xs(j), Ys(get(j))) : ctx.moveTo(Xs(j), Ys(get(j)));
+      ctx.stroke();
+    };
+    path(j => wd.S[j * N + col], css('--series-2'));
+    path(j => wd.A[j * N + col], css('--series-1'));
+    const tip = $('tipS');
+    if (hoverS !== null) {
+      const j = Math.round(Math.min(N - 1, Math.max(0, (hoverS - PAD.l) / (w - PAD.l - PAD.r) * (N - 1))));
+      ctx.strokeStyle = css('--axis'); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(Xs(j), PAD.t); ctx.lineTo(Xs(j), h - PAD.b); ctx.stroke();
+      tip.innerHTML = `linha ${j}<br><b>x = ${fmt(wd.A[j * N + col], 3)}</b><br>s = ${fmt(wd.S[j * N + col], 3)}`;
+      tip.style.display = 'block';
+      tip.style.left = (Xs(j) + 12 + tip.offsetWidth > w ? Xs(j) - tip.offsetWidth - 12 : Xs(j) + 12) + 'px';
+      tip.style.top = '8px';
+    } else tip.style.display = 'none';
+  }
+
+  function drawSection() {
+    if (words.length) return drawSectionGrad();
+    const { ctx, w, h } = setup($('cS'));
+    const { Xs, Ys } = frame(ctx, w, h, [0, N - 1], [0, 1], niceTicks(0, N - 1, 6), [0, 0.25, 0.5, 0.75, 1],
+      'posição horizontal (célula)', 'x', v => fmt(v, 0), v => fmt(v, 2));
+    thresholdLine(ctx, Xs, Ys, 0, N - 1);
+    const r = P.row * N;
+    ctx.strokeStyle = css('--series-1'); ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) i ? ctx.lineTo(Xs(i), Ys(X[r + i])) : ctx.moveTo(Xs(i), Ys(X[r + i]));
+    ctx.stroke();
+    const tip = $('tipS');
+    if (hoverS !== null) {
+      const i = Math.round(Math.min(N - 1, Math.max(0, (hoverS - PAD.l) / (w - PAD.l - PAD.r) * (N - 1))));
+      ctx.strokeStyle = css('--axis'); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(Xs(i), PAD.t); ctx.lineTo(Xs(i), h - PAD.b); ctx.stroke();
+      ctx.beginPath(); ctx.arc(Xs(i), Ys(X[r + i]), 5, 0, 2 * Math.PI);
+      ctx.fillStyle = css('--series-1'); ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = css('--surface-1'); ctx.stroke();
+      tip.innerHTML = `célula ${i}<br><b>x = ${fmt(X[r + i], 3)}</b>`;
+      tip.style.display = 'block';
+      tip.style.left = (Xs(i) + 12 + tip.offsetWidth > w ? Xs(i) - tip.offsetWidth - 12 : Xs(i) + 12) + 'px';
+      tip.style.top = Math.max(4, Ys(X[r + i]) - 44) + 'px';
+    } else tip.style.display = 'none';
+  }
+
+  function drawSeries() {
+    const { ctx, w, h } = setup($('cT'));
+    const tHi = Math.max(t, 1);
+    const { Xs, Ys } = frame(ctx, w, h, [0, tHi], [0, 1], niceTicks(0, tHi, 5), [0, 0.25, 0.5, 0.75, 1],
+      'tempo t', 'fração média de X', v => fmt(v, tHi < 10 ? 1 : 0), v => fmt(v, 2));
+    thresholdLine(ctx, Xs, Ys, 0, tHi);
+    const line = (key, color) => {
+      ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.beginPath();
+      series.forEach((p, k) => k ? ctx.lineTo(Xs(p.t), Ys(p[key])) : ctx.moveTo(Xs(p.t), Ys(p[key])));
+      ctx.stroke();
+    };
+    if (!words.length) line('o', css('--series-2'));
+    line('m', css('--series-1'));
+    // rótulos diretos no fim das linhas
+    if (series.length > 1 && !words.length) {
+      const lastP = series[series.length - 1];
+      ctx.font = '11px system-ui, sans-serif'; ctx.fillStyle = css('--text-primary');
+      ctx.textAlign = 'right';
+      // a linha de cima recebe o rótulo acima dela; a de baixo, abaixo (evita sobreposição)
+      const ym = Ys(lastP.m), yo = Ys(lastP.o), xr = Xs(lastP.t) - 4;
+      const [up, down] = ym <= yo ? [['com espaço', ym], ['sem espaço', yo]] : [['sem espaço', yo], ['com espaço', ym]];
+      ctx.textBaseline = 'bottom'; ctx.fillText(up[0], xr, Math.max(PAD.t + 12, up[1] - 4));
+      ctx.textBaseline = 'top'; ctx.fillText(down[0], xr, Math.min(h - PAD.b - 14, down[1] + 4));
+    }
+    const tip = $('tipT');
+    if (hoverT !== null && series.length) {
+      const tq = (hoverT - PAD.l) / (w - PAD.l - PAD.r) * tHi;
+      let best = series[0];
+      series.forEach(p => { if (Math.abs(p.t - tq) < Math.abs(best.t - tq)) best = p; });
+      ctx.strokeStyle = css('--axis'); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(Xs(best.t), PAD.t); ctx.lineTo(Xs(best.t), h - PAD.b); ctx.stroke();
+      [['m', '--series-1'], ['o', '--series-2']].filter(([k]) => !isNaN(best[k])).forEach(([k, col]) => {
+        ctx.beginPath(); ctx.arc(Xs(best.t), Ys(best[k]), 5, 0, 2 * Math.PI);
+        ctx.fillStyle = css(col); ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = css('--surface-1'); ctx.stroke();
+      });
+      tip.innerHTML = isNaN(best.o) ? `t = ${fmt(best.t, 1)}<br>fração de alto alemão: <b>${fmt(best.m, 3)}</b>`
+        : `t = ${fmt(best.t, 1)}<br>com espaço: <b>${fmt(best.m, 3)}</b><br>sem espaço: <b>${fmt(best.o, 3)}</b>`;
+      tip.style.display = 'block';
+      const px = Xs(best.t);
+      tip.style.left = (px + 12 + tip.offsetWidth > w ? px - tip.offsetWidth - 12 : px + 12) + 'px';
+      tip.style.top = '8px';
+    } else tip.style.display = 'none';
+  }
+
+  function drawStatsCtrl() {
+    const Dl = P.beta * P_HAT0, p = pMeas;
+    $('mvK').textContent = 'Saída p (linha de Benrath)';
+    $('mv').textContent = p === null ? '—' : `p = ${fmt(p, 2)}`;
+    $('mvD').textContent = 'deslocamento da linha de Benrath, em células (positivo = norte)';
+    $('odeK').textContent = 'Erro e = p − p_ref';
+    $('ode').textContent = p === null ? '—' : fmt(p - P.pref, 2);
+    $('odeD').textContent = `p_ref = ${fmt(P.pref, 1)}; medido no mapa`;
+    $('pdeK').textContent = 'Erro de regime previsto';
+    if (law === 'smc') {
+      $('pde').textContent = P.K > Dl ? `−${fmt(P.phi * Dl / P.K, 3)}` : 'escapa';
+      $('pdeD').textContent = P.K > Dl ? `−φΔ/K, com Δ = β·4 = ${fmt(Dl, 3)}` : `K ≤ Δ = ${fmt(Dl, 3)}: para quando u satura`;
+    } else {
+      $('pde').textContent = `−${fmt(Dl / K_LIN, 2)}`;
+      $('pdeD').textContent = `−Δ/k, com Δ = ${fmt(Dl, 3)} e k = 0,05`;
+    }
+    $('vfK').textContent = 'Entrada u (prestígio)';
+    $('vf').textContent = fmt(u, 3);
+    $('vfD').textContent = Math.abs(u) >= U_MAX - 1e-9 ? 'saturada em |u| = 0,15' : 'dentro do limite |u| ≤ 0,15';
+  }
+
+  function drawStatsGrad() {
+    if (ctrlOn()) return drawStatsCtrl();
+    const wd = words[sel], m = mean(), e = isoError(wd);
+    $('mv').textContent = fmt(m, 3);
+    $('mvD').textContent = `${wd.nome}: parte do mapa com a forma deslocada`;
+    $('mvK').textContent = 'Fração média de X';
+    $('odeK').textContent = 'Previsão sem espaço (EDO)';
+    $('ode').textContent = 'não se aplica';
+    $('odeD').textContent = 'a EDO usa um s só; aqui s muda com a latitude';
+    $('pdeK').textContent = 'Previsão com espaço';
+    $('pde').textContent = 'trava em s = ½';
+    $('pdeD').textContent = `${wd.linha ? wd.linha + ': ' : ''}∫f = 0 onde s = ½ (linha tracejada)`;
+    $('vfK').textContent = 'Isoglossa simulada × prevista';
+    $('vf').textContent = e ? `${fmt(e.err, 1)} células` : '—';
+    $('vfD').textContent = 'distância média entre o contorno x = 0,5 e a linha s = ½';
+  }
+
+  function drawStats() {
+    const { s, a, D, c } = P, m = mean(), xi = interior(s, a);
+    $('tv').textContent = fmt(t, 1);
+    $('tvD').textContent = lastStepsCapped && running ? 'limitado pelo processamento' : `${P.speed} unidades de t por segundo`;
+    if (words.length) return drawStatsGrad();
+    $('mvK').textContent = 'Fração média de X';
+    $('odeK').textContent = 'Previsão sem espaço (EDO)';
+    $('pdeK').textContent = 'Previsão com espaço (frente reta)';
+    $('vfK').textContent = 'Avanço da interface de X';
+    $('mv').textContent = fmt(m, 3);
+    $('mvD').textContent = m > 0.999 ? 'X ocupou tudo' : m < 0.001 ? 'X foi extinta' : 'X e Y coexistem no mapa';
+    // EDO
+    const m0 = series.length ? series[0].m : m;
+    let ode, odeD;
+    if (Math.abs(a - 1) < 1e-9) { ode = s > 0.5 ? 'X vence' : s < 0.5 ? 'Y vence' : 'neutro'; odeD = 'a = 1: decide o status'; }
+    else if (a > 1) {
+      const eqx = Math.abs(m0 - xi) < 5e-4;
+      ode = eqx ? 'em x* (instável)' : m0 > xi ? 'X vence' : 'Y vence';
+      odeD = `média inicial ${fmt(m0, 3)} ${eqx ? '≈' : m0 > xi ? '>' : '<'} x* = ${fmt(xi, 3)}`;
+    }
+    else { ode = 'mistura'; odeD = `converge para x* = ${fmt(xi, 3)}`; }
+    $('ode').textContent = ode; $('odeD').textContent = odeD;
+    // EDP (frente reta)
+    let pde, pdeD;
+    if (D === 0) { pde = 'sem difusão'; pdeD = 'cada célula segue a EDO sozinha'; }
+    else if (a < 1 - 1e-9) { pde = 'mistura'; pdeD = `difusão uniformiza em x* = ${fmt(xi, 3)}`; }
+    else if (Math.abs(s - 0.5) < 1e-9) { pde = 'frente parada'; pdeD = 's = 0,5: só a curvatura move as frentes'; }
+    else { pde = s > 0.5 ? 'X avança' : 'Y avança'; pdeD = `sinal de ∫f = sinal de 2s − 1 = ${fmt(2 * s - 1)}`; }
+    $('pde').textContent = pde; $('pdeD').textContent = pdeD;
+    // velocidade da interface
+    const v = measuredAdvance();
+    $('vf').textContent = v === null ? '—' : fmt(v, 3);
+    if (Math.abs(a - 2) < 1e-9 && D > 0) $('vfD').textContent = `medida no corte; teórica (a = 2): √(Dc/2)(2s−1) = ${fmt(Math.sqrt(D * c / 2) * (2 * s - 1), 3)}`;
+    else $('vfD').textContent = 'medida no corte (células por unidade de t); fórmula exata só para a = 2';
+  }
+
+  function drawAll() { drawStats(); drawMap(); drawSection(); drawSeries(); drawCtrl(); }
+
+  // ---------- Laço ----------
+  let last = performance.now();
+  function loop(now) {
+    const dtReal = Math.min(0.05, (now - last) / 1000); last = now;
+    if (running) advance(P.speed * dtReal);
+    drawAll();
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- Interação ----------
+  function setRunning(v) { running = v; $('play').textContent = v ? '❚❚ Pausar' : '▶ Rodar'; }
+  $('play').onclick = () => setRunning(!running);
+  $('reset').onclick = reset;
+  $('ic').onchange = () => {
+    const ic = $('ic').value;
+    $('icp').value = { strip: 0.15, island: radiusToIcp(12), mosaic: 0.5, noise: 0.5 }[ic] ?? 0.5;
+    if (ic === 'gradient') { $('row').value = 20; $('speed').value = 100; }
+    reset();
+  };
+  $('icp').addEventListener('input', reset);
+  ['s', 'a', 'D', 'c'].forEach(id => $(id).addEventListener('input', () => { readParams(); clearHistory(); }));
+  ['speed', 'br'].forEach(id => $(id).addEventListener('input', readParams));
+  $('row').addEventListener('input', () => { readParams(); clearHistory(); });
+  $('beta').addEventListener('input', () => { readParams(); words.forEach(fillS); });
+  ['pref', 'K', 'phi'].forEach(id => $(id).addEventListener('input', readParams));
+  function setLaw(l) {
+    law = l;
+    [['lawOff', 'off'], ['lawSMC', 'smc'], ['lawLin', 'lin']].forEach(([id, v]) => $(id).setAttribute('aria-pressed', v === l));
+    ctrlSeries = [];
+    if (l !== 'off' && words.length) { sel = CW; $('word').value = CW; X = words[sel].A; Xn = words[sel].B; series = []; nextSample = t; }
+    readParams();
+  }
+  $('lawOff').onclick = () => setLaw('off'); $('lawSMC').onclick = () => setLaw('smc'); $('lawLin').onclick = () => setLaw('lin');
+  $('word').innerHTML = WORDS.map((w, k) => `<option value="${k}">${w.nome}${w.linha ? ' (' + w.linha + ')' : ''}</option>`).join('');
+  $('word').value = sel;
+  $('word').onchange = () => {
+    sel = +$('word').value;
+    if (words.length) { X = words[sel].A; Xn = words[sel].B; series = []; nextSample = t; sample(); }
+  };
+  function setBrush(b) { brush = b; $('brX').setAttribute('aria-pressed', b === 'X'); $('brY').setAttribute('aria-pressed', b === 'Y'); }
+  $('brX').onclick = () => setBrush('X'); $('brY').onclick = () => setBrush('Y');
+
+  document.querySelectorAll('.presets button').forEach(b => b.addEventListener('click', () => {
+    const [ic, icp, s, a, D, c] = b.dataset.p.split(',');
+    $('ic').value = ic;
+    $('icp').value = ic === 'island' ? radiusToIcp(+icp) : icp;
+    $('s').value = s; $('a').value = a; $('D').value = D; $('c').value = c;
+    if (ic === 'gradient') { $('row').value = 20; $('speed').value = 100; $('beta').value = 0.012; }
+    reset();
+  }));
+
+  const cM = $('cM');
+  let painting = false, paintVal = 1;
+  function paintAt(e) {
+    const r = cM.getBoundingClientRect(), ci = (e.clientX - r.left) / r.width * N, cj = (e.clientY - r.top) / r.height * N;
+    const R = P.br;
+    for (let j = Math.max(0, Math.floor(cj - R)); j <= Math.min(N - 1, Math.ceil(cj + R)); j++)
+      for (let i = Math.max(0, Math.floor(ci - R)); i <= Math.min(N - 1, Math.ceil(ci + R)); i++)
+        if (Math.hypot(i + 0.5 - ci, j + 0.5 - cj) <= R) X[j * N + i] = paintVal;
+  }
+  cM.addEventListener('mousedown', e => {
+    painting = true;
+    paintVal = (brush === 'X') !== e.shiftKey ? 1 : 0;
+    paintAt(e); e.preventDefault();
+  });
+  window.addEventListener('mouseup', () => {
+    if (painting) { xo = mean(); clearHistory(); }     // a EDO recomeça da nova média
+    painting = false;
+  });
+  cM.addEventListener('mousemove', e => {
+    const r = cM.getBoundingClientRect();
+    hoverM = { mx: e.clientX - r.left, my: e.clientY - r.top };
+    if (painting) paintAt(e);
+  });
+  cM.addEventListener('mouseleave', () => { hoverM = null; });
+  const hov = (id, set) => {
+    const cv = $(id);
+    cv.addEventListener('mousemove', e => { const r = cv.getBoundingClientRect(), mx = e.clientX - r.left; set(mx >= PAD.l && mx <= r.width - PAD.r ? mx : null); });
+    cv.addEventListener('mouseleave', () => set(null));
+  };
+  hov('cS', v => hoverS = v); hov('cT', v => hoverT = v);
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', buildLUT);
+
+  // Exposto para testes
+  window.ASD = {
+    preset: k => document.querySelectorAll('.presets button')[k].click(),
+    run: T => { let done = 0; while (done < T) { const dt = Math.min(P.D > 0 ? 0.2 / P.D : 1, 0.1 / P.c); step(dt); sample(); done += dt; } drawAll();
+      return { t, mean: mean(), ode: xo, adv: measuredAdvance() }; },
+    set: o => { Object.entries(o).forEach(([k, v]) => $(k).value = v); reset(); },
+    law: setLaw,
+    ctrl: () => ({ t, p: pMeas, u, pref: P.pref, K: P.K, phi: P.phi }),
+    iso: () => words.map(w => ({ nome: w.nome, ...isoError(w), oeste: contour(w.A)[2], previstoOeste: w.js[2], leste: contour(w.A)[N - 3], previstoLeste: w.js[N - 3] })),
+  };
+
+  buildLUT(); reset();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

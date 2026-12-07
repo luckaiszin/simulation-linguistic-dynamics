@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador Fisher-KPP</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-0: #f6f6f4;
+    --surface-1: #ffffff;
+    --border: #e2e2e0;
+    --grid: #ececec;
+    --axis: #b5b5b5;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --series-1: #257de0;
+    --context: #c9c9c9;
+    --accent-soft: #eef4fc;
+    /* rampa sequencial (azul), de u = 0 a u = 1 */
+    --seq-0: #ffffff; --seq-1: #9dc8f7; --seq-2: #257de0; --seq-3: #0e3d7e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-0: #111111;
+      --surface-1: #191919;
+      --border: #2e2e2e;
+      --grid: #262626;
+      --axis: #555555;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --series-1: #338ced;
+      --context: #444444;
+      --accent-soft: #1c2633;
+      --seq-0: #191919; --seq-1: #1757ac; --seq-2: #338ced; --seq-3: #b6d5f8;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  .viz-root {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--surface-0); color: var(--text-primary);
+    min-height: 100vh; padding: 20px;
+  }
+  .wrap { max-width: 1150px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-size: 21px; margin: 0 0 2px; font-weight: 650; }
+  .sub { color: var(--text-secondary); margin: 0; font-size: 13px; line-height: 1.5; }
+  .eq { font-family: "Cambria Math", "Times New Roman", serif; font-size: 16px; color: var(--text-primary); }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-end; }
+  .group-label { font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+  .seg button, .btn {
+    font: inherit; font-size: 13px; padding: 6px 12px; border: 0; cursor: pointer;
+    background: var(--surface-1); color: var(--text-primary);
+  }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button[aria-pressed="true"] { background: var(--series-1); color: #fff; }
+  .btn { border: 1px solid var(--border); border-radius: 7px; }
+  .btn.primary { background: var(--series-1); color: #fff; border-color: var(--series-1); min-width: 92px; }
+  select { font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); }
+  .ctrl { min-width: 150px; flex: 1; max-width: 230px; }
+  .ctrl label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+  .ctrl .v { font-weight: 600; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--series-1); }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  @media (max-width: 760px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+  .stat { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+  .stat .k { font-size: 12px; color: var(--text-secondary); }
+  .stat .n { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .stat .d { font-size: 11.5px; color: var(--text-secondary); margin-top: 1px; }
+  .head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .head h2 { font-size: 14px; margin: 0; font-weight: 600; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); }
+  .legend i { display: inline-block; width: 16px; border-top: 2px solid; vertical-align: middle; margin-right: 5px; }
+  .legend .ramp { display: inline-block; width: 70px; height: 9px; vertical-align: middle; border-radius: 2px; margin: 0 5px;
+    background: linear-gradient(90deg, var(--seq-0), var(--seq-1), var(--seq-2), var(--seq-3)); border: 1px solid var(--border); }
+  .box { position: relative; }
+  canvas { display: block; width: 100%; }
+  #cP { height: 300px; cursor: crosshair; }
+  #cK, #cF { height: 280px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
+  .tip {
+    position: absolute; pointer-events: none; display: none; white-space: nowrap;
+    background: var(--surface-1); color: var(--text-primary);
+    border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
+    font-size: 12px; line-height: 1.45; font-variant-numeric: tabular-nums;
+    box-shadow: 0 2px 8px rgba(0,0,0,.12);
+  }
+  .hint { font-size: 12px; color: var(--text-secondary); margin-top: 6px; }
+  .note { font-size: 13px; line-height: 1.55; color: var(--text-secondary); background: var(--accent-soft); border: 0; }
+  .note b { color: var(--text-primary); }
+  .note p { margin: 0 0 8px; } .note p:last-child { margin: 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="wrap">
+  <header>
+    <h1>Simulador do modelo de Fisher-KPP</h1>
+    <p class="sub">
+      <span class="eq">∂u/∂t = D·∂²u/∂x² + f(u)</span>
+      &nbsp;·&nbsp; u(x, t) = densidade (fração ocupada) · D = difusão · r = taxa de crescimento ·
+      bordas sem fluxo (∂u/∂x = 0)
+    </p>
+  </header>
+
+  <div class="card controls">
+    <div>
+      <div class="group-label">Execução</div>
+      <button class="btn primary" id="play">▶ Rodar</button>
+      <button class="btn" id="reset">↺ Reiniciar</button>
+    </div>
+    <div>
+      <div class="group-label">Condição inicial</div>
+      <select id="ic">
+        <option value="step">Degrau à esquerda</option>
+        <option value="pulse">Pulso no centro</option>
+        <option value="two">Dois pulsos</option>
+        <option value="noise">Ruído pequeno em todo o domínio</option>
+        <option value="empty">Vazio (desenhe com o mouse)</option>
+      </select>
+    </div>
+    <div>
+      <div class="group-label">Termo de reação f(u)</div>
+      <div class="seg" role="group">
+        <button id="rxL" aria-pressed="true" title="r·u·(1−u)">Logístico (KPP)</button>
+        <button id="rxB" aria-pressed="false" title="r·u·(1−u)·(u−θ)">Biestável (Allee)</button>
+      </div>
+    </div>
+    <div class="ctrl">
+      <label for="D">Difusão D <span class="v" id="Dv"></span></label>
+      <input type="range" id="D" min="0.1" max="5" step="0.1" value="1">
+    </div>
+    <div class="ctrl">
+      <label for="r">Crescimento r <span class="v" id="rv"></span></label>
+      <input type="range" id="r" min="0.1" max="2" step="0.05" value="1">
+    </div>
+    <div class="ctrl" id="thetaBox" hidden>
+      <label for="theta">Limiar θ <span class="v" id="thetav"></span></label>
+      <input type="range" id="theta" min="0.05" max="0.95" step="0.01" value="0.25">
+    </div>
+    <div class="ctrl">
+      <label for="speed">Velocidade da animação <span class="v" id="speedv"></span></label>
+      <input type="range" id="speed" min="1" max="40" step="1" value="8">
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="k">Tempo t</div><div class="n" id="tv">0</div><div class="d" id="tvD">domínio de 0 a 100</div></div>
+    <div class="stat"><div class="k">Velocidade medida da frente</div><div class="n" id="cm">—</div><div class="d">inclinação de x<sub>f</sub>(t) no trecho recente</div></div>
+    <div class="stat"><div class="k">Velocidade teórica</div><div class="n" id="ct"></div><div class="d" id="ctD"></div></div>
+    <div class="stat"><div class="k">Largura da frente</div><div class="n" id="wd"></div><div class="d">escala √(D/r)</div></div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <h2>Perfil u(x) no instante atual</h2>
+      <div class="legend">
+        <span><i style="border-color:var(--series-1)"></i>u(x, t) agora</span>
+        <span><i style="border-color:var(--context)"></i>perfis anteriores (intervalos iguais de tempo)</span>
+        <span id="lgTheta" hidden><i style="border-color:var(--text-secondary);border-top-style:dashed"></i>limiar θ</span>
+      </div>
+    </div>
+    <div class="box"><canvas id="cP"></canvas><div class="tip" id="tipP"></div></div>
+    <div class="hint">Clique e arraste no gráfico para desenhar u(x). Funciona com a simulação parada ou rodando.</div>
+  </div>
+
+  <div class="two">
+    <div class="card">
+      <div class="head">
+        <h2>Espaço-tempo u(x, t)</h2>
+        <div class="legend"><span>u = 0<span class="ramp"></span>u = 1</span></div>
+      </div>
+      <div class="box"><canvas id="cK"></canvas><div class="tip" id="tipK"></div></div>
+      <div class="hint">Tempo cresce para baixo. Uma frente com velocidade constante aparece como faixa inclinada reta.</div>
+    </div>
+    <div class="card">
+      <div class="head">
+        <h2>Posição da frente x<sub>f</sub>(t)</h2>
+        <div class="legend">
+          <span><i style="border-color:var(--series-1)"></i>medida (u = 0,5 mais à direita)</span>
+          <span><i style="border-color:var(--text-secondary);border-top-style:dashed"></i>inclinação teórica</span>
+        </div>
+      </div>
+      <div class="box"><canvas id="cF"></canvas><div class="tip" id="tipF"></div></div>
+      <div class="hint">O histórico recomeça quando você muda D, r ou θ, ou quando desenha no perfil.</div>
+    </div>
+  </div>
+
+  <div class="card note">
+    <p><b>Logístico (Fisher-KPP), f(u) = r·u·(1−u).</b> A partir de um dado inicial localizado, forma-se uma frente
+    que invade o estado vazio com velocidade mínima <b>c* = 2√(rD)</b>. A frente é "puxada": quem dita a velocidade
+    é a ponta, onde u é pequeno e o crescimento é quase linear. O estado u = 0 é instável, então qualquer
+    semente positiva cresce. Isso aparece na condição de ruído, em que o domínio inteiro sobe ao mesmo tempo sem formar frente.</p>
+    <p><b>Biestável (efeito Allee), f(u) = r·u·(1−u)·(u−θ).</b> Agora u = 0 também é estável, como na
+    biestabilidade do modelo de Abrams–Strogatz. Um pulso pequeno abaixo do limiar se extingue, e a frente é "empurrada",
+    com velocidade <b>c = √(rD/2)·(1 − 2θ)</b>. Se θ &gt; 0,5, a frente recua e o estado vazio vence.</p>
+    <p><b>Limitações numéricas.</b> O esquema é explícito (diferenças finitas, Δt ≤ 0,4·Δx²/D), num domínio finito de 0 a 100 com 400 pontos.
+    A frente logística leva algum tempo para atingir c*, pois a convergência é lenta, da ordem de 1/t. Por isso a velocidade
+    medida começa um pouco abaixo da teórica.</p>
+  </div>
+</div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const fmt = (v, d = 2) => v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const root = document.querySelector('.viz-root');
+  const css = n => getComputedStyle(root).getPropertyValue(n).trim();
+
+  // ---------- Malha e estado ----------
+  const L = 100, N = 400, dx = L / (N - 1);
+  const xs = Float64Array.from({ length: N }, (_, i) => i * dx);
+  let u = new Float64Array(N), un = new Float64Array(N);
+  let t = 0, running = false, reaction = 'logistic';
+  let ghosts = [], nextGhost = 0, ghostDt = 5;
+  let front = [], nextFront = 0;
+  let kymo = [], nextKymo = 0, kymoDt = 0.25;
+  const KYMO_ROWS = 260;
+  let P = {};
+
+  function readParams() {
+    P = { D: +$('D').value, r: +$('r').value, theta: +$('theta').value, speed: +$('speed').value };
+    $('Dv').textContent = fmt(P.D, 1);
+    $('rv').textContent = fmt(P.r, 2);
+    $('thetav').textContent = fmt(P.theta, 2);
+    $('speedv').textContent = `${P.speed} t/s`;
+  }
+
+  const theorySpeed = () => reaction === 'logistic'
+    ? 2 * Math.sqrt(P.r * P.D)
+    : Math.sqrt(P.r * P.D / 2) * (1 - 2 * P.theta);
+
+  function reactionTerm(v) {
+    return reaction === 'logistic' ? P.r * v * (1 - v) : P.r * v * (1 - v) * (v - P.theta);
+  }
+
+  function initial(kind) {
+    const g = (x, c, wdt, amp) => amp * Math.exp(-(((x - c) / wdt) ** 2));
+    for (let i = 0; i < N; i++) {
+      const x = xs[i];
+      switch (kind) {
+        case 'step': u[i] = x < 10 ? 1 : 0; break;
+        case 'pulse': u[i] = g(x, L / 2, 3, 0.9); break;
+        case 'two': u[i] = g(x, L * 0.25, 2.5, 0.9) + g(x, L * 0.7, 2.5, 0.9); break;
+        case 'noise': u[i] = 0.02 * Math.random(); break;
+        default: u[i] = 0;
+      }
+    }
+  }
+
+  function clearHistory() {
+    front = []; nextFront = t;
+    ghosts = []; nextGhost = t;
+    const c = Math.abs(theorySpeed());
+    ghostDt = Math.min(20, Math.max(1, L / (Math.max(c, 0.3) * 10)));
+  }
+
+  function reset() {
+    t = 0; kymo = []; nextKymo = 0;
+    const c = Math.abs(theorySpeed());
+    kymoDt = Math.min(1, Math.max(0.05, (L / Math.max(c, 0.3)) * 1.3 / KYMO_ROWS));
+    initial($('ic').value);
+    clearHistory();
+    record();
+  }
+
+  // ---------- Integração (diferenças finitas explícitas) ----------
+  function step(dt) {
+    const k = P.D / (dx * dx);
+    for (let i = 0; i < N; i++) {
+      const l = i === 0 ? u[1] : u[i - 1];          // borda sem fluxo: espelho
+      const rr = i === N - 1 ? u[N - 2] : u[i + 1];
+      un[i] = u[i] + dt * (k * (l - 2 * u[i] + rr) + reactionTerm(u[i]));
+    }
+    [u, un] = [un, u];
+    t += dt;
+  }
+
+  function advance(simTime) {
+    const dtMax = Math.min(0.4 * dx * dx / P.D, 0.05 / P.r);
+    let n = Math.ceil(simTime / dtMax);
+    if (n > 6000) { n = 6000; simTime = n * dtMax; }
+    const dt = simTime / n;
+    for (let j = 0; j < n; j++) { step(dt); record(); }
+  }
+
+  // ---------- Medidas ----------
+  function frontPos() {
+    for (let i = N - 2; i >= 0; i--) {
+      if (u[i] >= 0.5 && u[i + 1] < 0.5) return xs[i] + (u[i] - 0.5) / (u[i] - u[i + 1]) * dx;
+    }
+    return null;
+  }
+
+  function record() {
+    if (t >= nextKymo - 1e-12) {
+      kymo.push({ t, row: Float32Array.from(u) });
+      if (kymo.length > KYMO_ROWS) kymo.shift();
+      nextKymo += kymoDt;
+    }
+    if (t >= nextFront - 1e-12) {
+      const xf = frontPos();
+      if (xf !== null) front.push({ t, x: xf });
+      nextFront += 0.1;
+    }
+    if (t >= nextGhost - 1e-12) {
+      ghosts.push(Float32Array.from(u));
+      if (ghosts.length > 14) ghosts.shift();
+      nextGhost += ghostDt;
+    }
+  }
+
+  // Velocidade: regressão linear na metade mais recente, longe das bordas
+  function measuredSpeed() {
+    const pts = front.filter(p => p.x > 3 && p.x < L - 3);
+    if (pts.length < 8) return null;
+    const t0 = pts[pts.length - 1].t - (pts[pts.length - 1].t - pts[0].t) / 2;
+    const w = pts.filter(p => p.t >= t0);
+    if (w.length < 6 || w[w.length - 1].t - w[0].t < 1) return null;
+    const mt = w.reduce((s, p) => s + p.t, 0) / w.length, mx = w.reduce((s, p) => s + p.x, 0) / w.length;
+    let num = 0, den = 0;
+    w.forEach(p => { num += (p.t - mt) * (p.x - mx); den += (p.t - mt) ** 2; });
+    return den > 0 ? { c: num / den, mt, mx } : null;
+  }
+
+  // ---------- Desenho ----------
+  const PAD = { l: 48, r: 14, t: 10, b: 34 };
+  function setup(cv) {
+    const dpr = window.devicePixelRatio || 1, r = cv.getBoundingClientRect();
+    const W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, r.width, r.height);
+    return { ctx, w: r.width, h: r.height };
+  }
+  function frame(ctx, w, h, xr, yr, xt, yt, xl, yl, xf = v => fmt(v, 0), yf = v => fmt(v, 2), grid = true) {
+    const X = v => PAD.l + (v - xr[0]) / (xr[1] - xr[0]) * (w - PAD.l - PAD.r);
+    const Y = v => PAD.t + (1 - (v - yr[0]) / (yr[1] - yr[0])) * (h - PAD.t - PAD.b);
+    ctx.font = '11px system-ui, sans-serif'; ctx.lineWidth = 1;
+    ctx.strokeStyle = css('--grid'); ctx.fillStyle = css('--text-secondary');
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    yt.forEach(v => {
+      if (grid) { ctx.beginPath(); ctx.moveTo(PAD.l, Y(v)); ctx.lineTo(w - PAD.r, Y(v)); ctx.stroke(); }
+      ctx.fillText(yf(v), PAD.l - 6, Y(v));
+    });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    xt.forEach(v => ctx.fillText(xf(v), X(v), h - PAD.b + 6));
+    ctx.fillText(xl, (PAD.l + w - PAD.r) / 2, h - 13);
+    ctx.save(); ctx.translate(11, (PAD.t + h - PAD.b) / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillText(yl, 0, -6); ctx.restore();
+    return { X, Y };
+  }
+  function niceTicks(lo, hi, n = 5) {
+    const raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw || 1)));
+    const st = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
+    const out = []; for (let v = Math.ceil(lo / st) * st; v <= hi + 1e-9; v += st) out.push(+v.toFixed(6));
+    return out;
+  }
+
+  let hoverP = null, hoverK = null, hoverF = null, geoP, geoK, geoF;
+
+  function drawProfile() {
+    const { ctx, w, h } = setup($('cP'));
+    const { X, Y } = frame(ctx, w, h, [0, L], [0, 1.1], niceTicks(0, L, 10), [0, 0.25, 0.5, 0.75, 1],
+      'posição x', 'densidade u');
+    geoP = { X, Y, w, h };
+    if (reaction === 'bistable') {
+      ctx.setLineDash([5, 4]); ctx.strokeStyle = css('--text-secondary');
+      ctx.beginPath(); ctx.moveTo(X(0), Y(P.theta)); ctx.lineTo(X(L), Y(P.theta)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = css('--text-secondary'); ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+      ctx.fillText(`θ = ${fmt(P.theta)}`, X(L) - 4, Y(P.theta) - 3);
+    }
+    const line = (arr, color, lw) => {
+      ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < N; i++) { const yy = Y(Math.min(1.1, arr[i])); i ? ctx.lineTo(X(xs[i]), yy) : ctx.moveTo(X(xs[i]), yy); }
+      ctx.stroke();
+    };
+    ghosts.forEach(g => line(g, css('--context'), 1));
+    line(u, css('--series-1'), 2);
+    if (hoverP !== null) {
+      const i = hoverP;
+      ctx.strokeStyle = css('--axis'); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(X(xs[i]), PAD.t); ctx.lineTo(X(xs[i]), h - PAD.b); ctx.stroke();
+      ctx.beginPath(); ctx.arc(X(xs[i]), Y(Math.min(1.1, u[i])), 5, 0, 2 * Math.PI);
+      ctx.fillStyle = css('--series-1'); ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = css('--surface-1'); ctx.stroke();
+      const tip = $('tipP');
+      tip.innerHTML = `x = ${fmt(xs[i], 1)}<br><b>u = ${fmt(u[i], 3)}</b>`;
+      tip.style.display = 'block';
+      const px = X(xs[i]) + 12;
+      tip.style.left = (px + tip.offsetWidth > w ? X(xs[i]) - tip.offsetWidth - 12 : px) + 'px';
+      tip.style.top = Math.max(4, Y(Math.min(1.1, u[i])) - 44) + 'px';
+    }
+  }
+
+  // Rampa sequencial em tabela de 256 cores
+  let LUT = null;
+  function buildLUT() {
+    const hex = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
+    const stops = ['--seq-0', '--seq-1', '--seq-2', '--seq-3'].map(n => hex(css(n)));
+    LUT = new Uint8ClampedArray(256 * 3);
+    for (let k = 0; k < 256; k++) {
+      const v = k / 255 * 3, j = Math.min(2, Math.floor(v)), f = v - j;
+      for (let c = 0; c < 3; c++) LUT[k * 3 + c] = stops[j][c] + (stops[j + 1][c] - stops[j][c]) * f;
+    }
+  }
+  const off = document.createElement('canvas');
+
+  function drawKymo() {
+    const { ctx, w, h } = setup($('cK'));
+    const rows = kymo.length;
+    const tMin = rows ? kymo[0].t : 0, tMax = rows ? Math.max(kymo[rows - 1].t, tMin + kymoDt) : 1;
+    // eixo vertical invertido: tempo cresce para baixo
+    const X = v => PAD.l + v / L * (w - PAD.l - PAD.r);
+    const Y = v => PAD.t + (v - tMin) / (tMax - tMin || 1) * (h - PAD.t - PAD.b);
+    geoK = { X, Y, w, h, tMin, tMax };
+    if (rows) {
+      off.width = N; off.height = rows;
+      const octx = off.getContext('2d'), img = octx.createImageData(N, rows);
+      for (let r = 0; r < rows; r++) {
+        const row = kymo[r].row;
+        for (let i = 0; i < N; i++) {
+          const k = Math.max(0, Math.min(255, Math.round(row[i] * 255))) * 3, o = (r * N + i) * 4;
+          img.data[o] = LUT[k]; img.data[o + 1] = LUT[k + 1]; img.data[o + 2] = LUT[k + 2]; img.data[o + 3] = 255;
+        }
+      }
+      octx.putImageData(img, 0, 0);
+      ctx.imageSmoothingEnabled = rows < (h - PAD.t - PAD.b);
+      ctx.drawImage(off, X(0), PAD.t, X(L) - X(0), h - PAD.t - PAD.b);
+    }
+    ctx.strokeStyle = css('--border'); ctx.lineWidth = 1;
+    ctx.strokeRect(X(0) + 0.5, PAD.t + 0.5, X(L) - X(0) - 1, h - PAD.t - PAD.b - 1);
+    ctx.font = '11px system-ui, sans-serif'; ctx.fillStyle = css('--text-secondary');
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    niceTicks(0, L, 5).forEach(v => ctx.fillText(fmt(v, 0), X(v), h - PAD.b + 6));
+    ctx.fillText('posição x', (PAD.l + w - PAD.r) / 2, h - 13);
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    niceTicks(tMin, tMax, 5).forEach(v => ctx.fillText(fmt(v, v < 10 ? 1 : 0), PAD.l - 6, Y(v)));
+    ctx.save(); ctx.translate(11, (PAD.t + h - PAD.b) / 2); ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = 'center'; ctx.fillText('tempo t ↓', 0, -6); ctx.restore();
+
+    const tip = $('tipK');
+    if (hoverK && rows) {
+      const { mx, my } = hoverK;
+      const r = Math.min(rows - 1, Math.max(0, Math.floor((my - PAD.t) / (h - PAD.t - PAD.b) * rows)));
+      const i = Math.min(N - 1, Math.max(0, Math.round((mx - PAD.l) / (w - PAD.l - PAD.r) * (N - 1))));
+      ctx.strokeStyle = css('--surface-1'); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(mx, PAD.t); ctx.lineTo(mx, h - PAD.b); ctx.moveTo(X(0), my); ctx.lineTo(X(L), my); ctx.stroke();
+      tip.innerHTML = `x = ${fmt(xs[i], 1)} · t = ${fmt(kymo[r].t, 1)}<br><b>u = ${fmt(kymo[r].row[i], 3)}</b>`;
+      tip.style.display = 'block';
+      tip.style.left = (mx + 12 + tip.offsetWidth > w ? mx - tip.offsetWidth - 12 : mx + 12) + 'px';
+      tip.style.top = Math.max(4, my - 44) + 'px';
+    } else tip.style.display = 'none';
+  }
+
+  function drawFront(fit) {
+    const { ctx, w, h } = setup($('cF'));
+    const tLo = front.length ? front[0].t : t, tHi = Math.max(t, tLo + 1);
+    const { X, Y } = frame(ctx, w, h, [tLo, tHi], [0, L], niceTicks(tLo, tHi, 5), niceTicks(0, L, 5),
+      'tempo t', 'posição da frente', v => fmt(v, v < 10 && tHi - tLo < 10 ? 1 : 0), v => fmt(v, 0));
+    geoF = { X, Y, w, h, tLo, tHi };
+    if (!front.length) {
+      ctx.fillStyle = css('--text-secondary'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.fillText('Nenhuma frente (u = 0,5) detectada ainda', (PAD.l + w - PAD.r) / 2, (PAD.t + h - PAD.b) / 2);
+      return;
+    }
+    // Inclinação teórica, ancorada no centro do trecho ajustado
+    if (fit) {
+      const c = theorySpeed();
+      ctx.save(); ctx.beginPath(); ctx.rect(PAD.l, PAD.t, w - PAD.l - PAD.r, h - PAD.t - PAD.b); ctx.clip();
+      ctx.setLineDash([6, 4]); ctx.strokeStyle = css('--text-secondary'); ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(X(tLo), Y(fit.mx + c * (tLo - fit.mt))); ctx.lineTo(X(tHi), Y(fit.mx + c * (tHi - fit.mt))); ctx.stroke();
+      ctx.restore(); ctx.setLineDash([]);
+    }
+    ctx.strokeStyle = css('--series-1'); ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    front.forEach((p, i) => {
+      const gap = i && (p.t - front[i - 1].t > 0.35 || Math.abs(p.x - front[i - 1].x) > 5);
+      (i && !gap) ? ctx.lineTo(X(p.t), Y(p.x)) : ctx.moveTo(X(p.t), Y(p.x));
+    });
+    ctx.stroke();
+    const tip = $('tipF');
+    if (hoverF !== null) {
+      let best = front[0];
+      front.forEach(p => { if (Math.abs(X(p.t) - hoverF) < Math.abs(X(best.t) - hoverF)) best = p; });
+      ctx.strokeStyle = css('--axis'); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(X(best.t), PAD.t); ctx.lineTo(X(best.t), h - PAD.b); ctx.stroke();
+      ctx.beginPath(); ctx.arc(X(best.t), Y(best.x), 5, 0, 2 * Math.PI);
+      ctx.fillStyle = css('--series-1'); ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = css('--surface-1'); ctx.stroke();
+      tip.innerHTML = `t = ${fmt(best.t, 1)}<br><b>x<sub>f</sub> = ${fmt(best.x, 2)}</b>`;
+      tip.style.display = 'block';
+      const px = X(best.t) + 12;
+      tip.style.left = (px + tip.offsetWidth > w ? X(best.t) - tip.offsetWidth - 12 : px) + 'px';
+      tip.style.top = Math.max(4, Y(best.x) - 44) + 'px';
+    } else tip.style.display = 'none';
+  }
+
+  function drawStats(fit) {
+    $('tv').textContent = fmt(t, 1);
+    $('cm').textContent = fit ? fmt(fit.c, 3) : '—';
+    const c = theorySpeed();
+    $('ct').textContent = fmt(c, 3);
+    $('ctD').textContent = reaction === 'logistic' ? 'c* = 2√(rD), frente puxada'
+      : (c >= 0 ? 'c = √(rD/2)·(1−2θ), frente empurrada' : 'c < 0: a frente recua (θ > 0,5)');
+    $('wd').textContent = fmt(Math.sqrt(P.D / P.r), 2);
+  }
+
+  function drawAll() {
+    const fit = measuredSpeed();
+    drawStats(fit); drawProfile(); drawKymo(); drawFront(fit);
+  }
+
+  // ---------- Laço de animação ----------
+  let last = performance.now();
+  function loop(now) {
+    const dtReal = Math.min(0.05, (now - last) / 1000); last = now;
+    if (running) advance(P.speed * dtReal);
+    drawAll();
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- Interação ----------
+  function setRunning(v) { running = v; $('play').textContent = v ? '❚❚ Pausar' : '▶ Rodar'; }
+  $('play').onclick = () => setRunning(!running);
+  $('reset').onclick = () => { reset(); };
+  $('ic').onchange = () => { reset(); };
+  function setReaction(k) {
+    reaction = k;
+    $('rxL').setAttribute('aria-pressed', k === 'logistic');
+    $('rxB').setAttribute('aria-pressed', k === 'bistable');
+    $('thetaBox').hidden = k !== 'bistable';
+    $('lgTheta').hidden = k !== 'bistable';
+    clearHistory();
+  }
+  $('rxL').onclick = () => setReaction('logistic');
+  $('rxB').onclick = () => setReaction('bistable');
+  ['D', 'r', 'theta'].forEach(id => $(id).addEventListener('input', () => { readParams(); clearHistory(); }));
+  $('speed').addEventListener('input', readParams);
+
+  // Desenhar u(x) com o mouse
+  const cP = $('cP');
+  let painting = false, lastPaint = null;
+  function pointer(e) {
+    const r = cP.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    const i = Math.round((mx - PAD.l) / (r.width - PAD.l - PAD.r) * (N - 1));
+    const v = 1.1 * (1 - (my - PAD.t) / (r.height - PAD.t - PAD.b));
+    return { i: Math.max(0, Math.min(N - 1, i)), v: Math.max(0, Math.min(1, v)), inside: mx >= PAD.l && mx <= r.width - PAD.r };
+  }
+  function paint(p) {
+    const a = lastPaint || p, lo = Math.min(a.i, p.i), hi = Math.max(a.i, p.i);
+    for (let i = lo; i <= hi; i++) {
+      const f = hi === lo ? 1 : (i - a.i) / (p.i - a.i);
+      u[i] = a.v + (p.v - a.v) * Math.max(0, Math.min(1, f));
+    }
+    lastPaint = p;
+  }
+  cP.addEventListener('mousedown', e => { painting = true; lastPaint = null; paint(pointer(e)); clearHistory(); e.preventDefault(); });
+  window.addEventListener('mouseup', () => { painting = false; lastPaint = null; });
+  cP.addEventListener('mousemove', e => {
+    const p = pointer(e);
+    if (painting) paint(p);
+    hoverP = p.inside ? p.i : null;
+  });
+  cP.addEventListener('mouseleave', () => { hoverP = null; $('tipP').style.display = 'none'; });
+
+  const cK = $('cK');
+  cK.addEventListener('mousemove', e => {
+    const r = cK.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    hoverK = (mx >= PAD.l && mx <= r.width - PAD.r && my >= PAD.t && my <= r.height - PAD.b) ? { mx, my } : null;
+  });
+  cK.addEventListener('mouseleave', () => { hoverK = null; });
+  const cF = $('cF');
+  cF.addEventListener('mousemove', e => {
+    const r = cF.getBoundingClientRect(), mx = e.clientX - r.left;
+    hoverF = (mx >= PAD.l && mx <= r.width - PAD.r) ? mx : null;
+  });
+  cF.addEventListener('mouseleave', () => { hoverF = null; });
+
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', buildLUT);
+
+  // Exposto para testes
+  window.KPP = {
+    run: (T) => { const n = Math.ceil(T / 0.5); for (let k = 0; k < n; k++) advance(0.5); drawAll(); return { t, fit: measuredSpeed(), theory: theorySpeed() }; },
+    set: (o) => { Object.entries(o).forEach(([k, v]) => { if (k === 'reaction') setReaction(v); else if (k === 'ic') $('ic').value = v; else $(k).value = v; }); readParams(); reset(); },
+    state: () => ({ t, max: Math.max(...u), mean: u.reduce((s, v) => s + v, 0) / N, front: frontPos() }),
+  };
+
+  readParams(); buildLUT(); reset();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
