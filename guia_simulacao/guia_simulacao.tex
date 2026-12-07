@@ -1,0 +1,405 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{upquote}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{fig/}}
+\newcommand{\sat}{\operatorname{sat}}
+\newcommand{\meio}{\tfrac12}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\newenvironment{caixa}[1]
+  {\par\smallskip\noindent\begin{tabular}{|p{0.95\linewidth}|}\hline\textbf{#1}\\[2pt]}
+  {\\\hline\end{tabular}\par\smallskip}
+
+\title{Guia da simulação \texttt{abrams-strogatz-espacial.html}\\[3pt]
+\large Como ela funciona, o que cada parte mostra e como usar na apresentação}
+\date{}
+
+\begin{document}
+\maketitle
+
+\textbf{Em uma frase.} A página resolve o modelo de Abrams--Strogatz com difusão num mapa $128\times128$. Com o
+cenário \emph{2ª mutação consonantal}, cinco palavras sobem do sul e travam em linhas diferentes (o leque renano), e um
+controlador por modos deslizantes move uma dessas linhas, a de Benrath, para onde você mandar.
+
+\tableofcontents
+
+%=====================================================================
+\section{Abrir e começar}
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+  \item Dê um duplo clique em \texttt{abrams-strogatz-espacial.html}. Abre no Chrome ou no Edge, sem internet e sem
+        instalar nada.
+  \item Clique no botão \textbf{2ª mutação consonantal (leque renano)}, na fileira de cenários.
+  \item Clique em \textbf{Rodar}. Em 10 a 15 segundos as cinco isoglossas travam.
+  \item No card \textbf{Projeto de controle}, escolha \textbf{sliding mode}. A linha de Benrath sobe até a referência.
+\end{enumerate}
+
+O resto deste guia explica o que acontece em cada passo e o que dizer sobre ele.
+
+%=====================================================================
+\section{O que a página resolve}
+
+\subsection{A equação}
+
+Cada célula $(i,j)$ do mapa guarda $x$, a fração local de falantes que usa a forma $X$. A página integra
+\[
+  \frac{\partial x}{\partial t} \;=\; D\,\nabla^2 x \;+\; \underbrace{c\left[(1-x)\,x^{a}\,s \;-\; x\,(1-x)^{a}\,(1-s)\right]}_{f(x)}
+\]
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item $D\nabla^2x$: a \textbf{difusão}, ou seja, o contato com os vizinhos (os falantes conversam com quem está perto);
+  \item $f(x)$: a \textbf{reação} de Abrams--Strogatz, que é a troca de língua dentro de cada célula;
+  \item $s\in(0,1)$: o \textbf{status} (prestígio) da forma $X$; $a$ é o expoente (o valor empírico é $a\approx1{,}31$);
+  \item $c$: a taxa de troca.
+\end{itemize}
+
+\textbf{Numérico.} Euler explícito com $\Delta t = \min(0{,}2/D,\ 0{,}1/c) = 0{,}1$, laplaciano de 5 pontos, espaçamento 1,
+bordas sem fluxo (espelho). Os valores muito perto de 0 ou de 1 são arredondados para 0 ou 1, para não gastar conta
+longe das frentes.
+
+\subsection{Por que existem frentes: a reação é biestável}
+
+Com $a>1$ a reação tem três equilíbrios: $x=0$ e $x=1$, estáveis, e um interior
+$x^* = 1/\big(1+(s/(1-s))^{1/(a-1)}\big)$, instável (figura~\ref{fig:reacao}). Com difusão, regiões de $X$ e de $Y$
+ficam separadas por uma \textbf{frente} estreita. Uma frente reta anda no sentido do sinal de
+\[
+  \int_0^1 f(x)\,dx \;=\; \frac{c\,(2s-1)}{(a+1)(a+2)} .
+\]
+Logo a forma de maior status avança ($s>\meio$), recua ($s<\meio$) ou \textbf{fica parada} ($s=\meio$). Toda a
+explicação da isoglossa sai desse sinal.
+
+\begin{figure}[H]\centering
+  \includegraphics[width=0.78\linewidth]{fig1_reacao.png}
+  \caption{A reação $f(x)$ para três valores de $s$. Com $s=\meio$ (tracejado) as áreas positiva e negativa se
+  cancelam: a frente não anda.}
+  \label{fig:reacao}
+\end{figure}
+
+\begin{caixa}{Guarde}
+Com $s$ constante no mapa todo, a frente \emph{nunca para} (a não ser com $s=\meio$ exato): a forma de maior status
+toma tudo. Para ter uma isoglossa, o status precisa variar no espaço.
+\end{caixa}
+
+%=====================================================================
+\section{A tela, parte por parte}
+
+\begin{figure}[H]\centering
+  \includegraphics[width=\linewidth]{tela1_painel.png}
+  \caption{Topo da página: cenários, parâmetros e o card do controle.}
+  \label{fig:painel}
+\end{figure}
+
+\textbf{Painel de cima} (figura~\ref{fig:painel}):
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{Cenários:} botões que ajustam a condição inicial e os parâmetros de uma vez. Os seis primeiros têm $s$
+        constante (seção~\ref{sec:uniformes}); o último é o da 2ª mutação.
+  \item \textbf{Rodar/Pausar} e \textbf{Reiniciar} (volta para a condição inicial, sem mudar os parâmetros).
+  \item \textbf{Condição inicial:} faixa, ilha, mosaico, ruído, mapa vazio ou \emph{Gradiente de status}.
+  \item \textbf{Palavra no mapa} (só no modo gradiente): qual das cinco palavras aparece colorida.
+  \item \textbf{Sliders:} $s$ (só com $s$ constante), $\beta$ (só no gradiente), $a$, $D$, $c$ e a velocidade da animação.
+        Mudar um slider vale na hora, sem reiniciar.
+  \item \textbf{Projeto de controle} (só no gradiente): a lei de controle, a referência $p_\text{ref}$, o ganho $K$ e a
+        camada-limite $\varphi$ (escala logarítmica, de 0,001 a 1).
+\end{itemize}
+
+\begin{figure}[H]\centering
+  \includegraphics[width=\linewidth]{tela1_mapa.png}
+  \caption{Cards de números, o mapa e o corte vertical, com as linhas já travadas ($t\approx300$).}
+  \label{fig:mapa}
+\end{figure}
+
+\textbf{Cards de números} (a fileira acima do mapa): o tempo, a fração do mapa com a forma deslocada, a previsão sem
+espaço (EDO), a previsão com espaço e uma medida que muda com o modo. No gradiente ela é a distância média entre a
+isoglossa simulada e a prevista; com o controle ligado, os cards passam a mostrar $p$, o erro $e$, o erro previsto e $u$.
+
+\textbf{Mapa} (figura~\ref{fig:mapa}, à esquerda): vermelho é $Y$ (baixo alemão, ao norte), azul é $X$ (alto alemão, ao
+sul). Por cima estão as cinco isoglossas: \textbf{tracejado} é a previsão ($s=\meio$), \textbf{contínuo} é a simulação.
+A palavra escolhida fica mais grossa. Clicar e arrastar no mapa pinta $X$; com Shift, pinta $Y$.
+
+\textbf{Corte vertical} (à direita): o perfil de $x$ (azul) e de $s$ (laranja) de norte a sul, na coluna marcada pela
+linha tracejada vertical do mapa. O slider \emph{Coluna do corte} escolhe a coluna.
+
+\textbf{Gráfico no tempo} (abaixo do corte): a fração média de $X$. Com $s$ constante ele também mostra a EDO sem
+espaço, para comparar.
+
+%=====================================================================
+\section{Os cenários com status constante}\label{sec:uniformes}
+
+Servem para mostrar as propriedades do modelo antes de chegar ao alemão.
+
+\begin{center}
+\begin{tabular}{@{}p{4.1cm}p{11.2cm}@{}}
+\toprule
+Cenário & O que observar \\
+\midrule
+Minoria com mais status & $X$ começa com 15\% do mapa e $s=0{,}6$. A EDO prevê que $X$ morre (a média começa abaixo de $x^*$), mas a frente avança e $X$ toma tudo. \\
+Maioria com menos status & O espelho: $Y$, com mais status, vence mesmo começando como minoria. \\
+Ilha pequena / grande & Curvatura: uma ilha de raio $R$ anda com velocidade $\approx v - D/R$. A pequena encolhe, a grande cresce. \\
+Mosaico com $s=0{,}5$ & Frentes retas paradas; só a curvatura age e o mosaico engrossa devagar. \\
+$a<1$ (coexistência) & $x^*$ fica estável: o mapa todo converge para a mistura, sem frentes. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%=====================================================================
+\section{A 2ª mutação consonantal: o leque}
+
+\subsection{O gradiente de status}
+
+No modo gradiente, o status da forma deslocada (alto alemão) cai rumo ao norte. Para a palavra $w$,
+\[
+  s_w(i,j) \;=\; \meio + \beta\,\big(j - y^*_w(i)\big), \qquad \text{limitado a } [0{,}02;\ 0{,}98],
+\]
+com $j$ crescendo para o sul. A frente começa numa faixa de 10 linhas no sul e sobe. Enquanto está ao sul de $y^*_w$
+ela tem $s>\meio$ e avança; ao chegar em $y^*_w$ tem $s=\meio$ e \textbf{trava}. A linha travada é a isoglossa.
+
+Cada palavra tem o seu $y^*_w(i)$. No leste (à direita) as cinco linhas se juntam em $j=50$; no oeste (à esquerda)
+elas se abrem:
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Palavra & Linha no oeste ($j$) & Nome da isoglossa \\
+\midrule
+ich / ik & 26 & linha de Uerdingen \\
+machen / maken & 40 & linha de Benrath (a controlada) \\
+Dorf / dorp & 54 & \\
+das / dat & 68 & \\
+Apfel / appel & 84 & linha de Speyer \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A geometria é \textbf{ilustrativa}: reproduz a forma do leque (feixe a leste, abertura a oeste), não o mapa real.
+
+\subsection{O que a simulação mostra}
+
+\begin{figure}[H]\centering
+  \includegraphics[width=\linewidth]{fig2_leque_tempo.png}
+  \caption{O leque se formando. A cor mostra machen/maken; as linhas são as cinco palavras.}
+  \label{fig:leque}
+\end{figure}
+
+\begin{figure}[H]\centering
+  \includegraphics[width=0.8\linewidth]{fig3_travamento.png}
+  \caption{Posição de cada isoglossa no oeste ao longo do tempo. Todas convergem para a linha prevista.}
+  \label{fig:trava}
+\end{figure}
+
+\begin{figure}[H]\centering
+  \includegraphics[width=0.8\linewidth]{fig4_corte.png}
+  \caption{O corte vertical da página: a frente de $x$ (azul) fica exatamente onde $s$ (laranja) cruza $\meio$.}
+  \label{fig:corte}
+\end{figure}
+
+\textbf{Resultado medido.} Em $t=400$ a distância média entre a isoglossa simulada e a prevista fica entre 0,04 e 0,29
+célula para as cinco palavras. Elas travam por volta de $t\approx250$ e não andam mais.
+
+\textbf{O slider $\beta$.} Mudar $\beta$ muda a rapidez do travamento, mas \emph{não} o lugar: a linha $s=\meio$ não
+depende de $\beta$. É uma boa pergunta para fazer ao professor (ou para responder, se ele perguntar).
+
+\begin{caixa}{Guarde}
+O modelo, sozinho, produz as isoglossas: cada palavra trava onde o status local vale $\meio$. O leque aparece porque
+cada palavra tem o seu ponto de equilíbrio. Não precisa de controle para isso.
+\end{caixa}
+
+%=====================================================================
+\section{O projeto de controle}
+
+\subsection{O problema}
+
+O controle responde a uma pergunta de \emph{síntese}: dá para mover uma isoglossa para onde se quer? É o que uma
+política linguística tentaria fazer.
+
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{Planta:} a EDP inteira, com as cinco palavras.
+  \item \textbf{Entrada $u$:} uma campanha de prestígio, $|u|\le0{,}15$, somada ao status de machen/maken no mapa todo:
+        $s \to s+u$.
+  \item \textbf{Saída $p$:} quanto a linha de Benrath andou, em células, em relação à posição nominal (positivo = norte).
+        A página mede o contorno $x=0{,}5$ em cada coluna e tira a média.
+\end{itemize}
+
+\subsection{O modelo reduzido}
+
+Na frente, o status vale $s = \meio - \beta p + u$ (andar $p$ células ao norte baixa o status em $\beta p$). Perto do
+travamento a velocidade da frente é proporcional a $s-\meio$, com inclinação $\kappa\approx2{,}9$:
+\[
+  \dot p \;=\; \kappa\,\big[u - \beta\,p\big].
+\]
+Sem controle ($u=0$) o equilíbrio é $p=0$. Com $u$ constante, a linha trava em $p = u/\beta$; como $|u|\le0{,}15$, dá
+para mover a linha até $0{,}15/0{,}012 = 12{,}5$ células para cada lado.
+
+\textbf{Modelo errado de propósito.} O controlador acha que a linha nominal está 4 células mais ao norte ($\hat p_0 = 4$,
+real 0). O erro de modelo vale $\Delta = \beta\cdot4 = 0{,}048$. É o mesmo $\Delta$ da apostila de SMC.
+
+\subsection{As duas leis}
+
+Com $e = p - p_\text{ref}$ e o controle equivalente do modelo, $u_\text{eq} = \beta(p-\hat p_0)$:
+\[
+  \text{SMC:}\quad u = \beta(p-\hat p_0) - K\,\sat(e/\varphi),
+  \qquad\qquad
+  \text{linearização:}\quad u = \beta(p-\hat p_0) - k\,e,\ \ k = 0{,}05 .
+\]
+Substituindo na planta, o termo $\beta p$ cancela e sobra o erro de modelo:
+\[
+  \dot e = \kappa\,\big[-\Delta - K\,\sat(e/\varphi)\big] \qquad\text{(SMC)}, \qquad
+  \dot e = \kappa\,\big[-\Delta - k\,e\big] \qquad\text{(linearização)} .
+\]
+Daí saem todas as previsões:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{Alcance (SMC):} fora da camada, $\dot e = \kappa(K-\Delta)$ em módulo, na direção da referência: uma
+        \emph{rampa reta}. Precisa de $K>\Delta$.
+  \item \textbf{Erro de regime:} dentro da camada, $\dot e=0$ dá $e_\infty = -\varphi\Delta/K$ (SMC) e
+        $e_\infty = -\Delta/k$ (linearização).
+  \item \textbf{$K<\Delta$:} $\dot e$ tem sempre o mesmo sinal; a linha passa da referência e só para quando $u$ satura,
+        em $p = -0{,}15/\beta = -12{,}5$.
+  \item \textbf{$u$ no regime:} $u_\infty = \beta\,p_\infty$ (o $\kappa$ errado não afeta nada disso).
+\end{itemize}
+
+\subsection{Na tela}
+
+\begin{figure}[H]\centering
+  \includegraphics[width=\linewidth]{tela2_controle.png}
+  \caption{SMC ligado com $p_\text{ref}=8$. A linha laranja tracejada no mapa é a referência; a linha de Benrath subiu
+  até ela. Os cards mostram $p$, o erro medido ($-0{,}13$), o previsto ($-0{,}126$) e $u$.}
+  \label{fig:tela-ctrl}
+\end{figure}
+
+\begin{figure}[H]\centering
+  \includegraphics[width=0.75\linewidth]{tela3_pu.png}
+  \caption{Os gráficos $p(t)$ e $u(t)$ que aparecem com o controle ligado. Note a rampa (alcance) e depois o regime.}
+  \label{fig:tela-pu}
+\end{figure}
+
+\subsection{Os resultados}
+
+\begin{figure}[H]\centering
+  \includegraphics[width=0.82\linewidth]{fig5_controle.png}
+  \caption{Degrau de $p_\text{ref}$ de 0 para 8 e depois para $-6$. O SMC chega por uma rampa e fica a 0,13 célula da
+  referência; a linearização fica a quase uma célula.}
+  \label{fig:ctrl}
+\end{figure}
+
+\begin{figure}[H]\centering
+  \includegraphics[width=0.82\linewidth]{fig6_ganho_K.png}
+  \caption{O papel de $K$. Com $K=0{,}12$ e $0{,}06$ a rampa tem inclinação $\kappa(K-\Delta)$; com $K=0{,}03<\Delta$ a
+  linha vai para o lado errado até $u$ saturar.}
+  \label{fig:K}
+\end{figure}
+
+\begin{center}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Caso ($p_\text{ref}=8$, $\varphi = 0{,}316$) & Previsto & Simulado & $u_\infty$ \\
+\midrule
+SMC, $K=0{,}12$          & $e_\infty = -\varphi\Delta/K = -0{,}126$ & $-0{,}127$ & 0,0945 \\
+SMC, $K=0{,}06$          & $e_\infty = -0{,}253$                     & $-0{,}253$ & 0,0930 \\
+Linearização, $k=0{,}05$ & $e_\infty = -\Delta/k = -0{,}96$          & $-0{,}960$ & 0,0845 \\
+SMC, $K=0{,}03<\Delta$   & escapa até $p=-12{,}5$                   & $p=-12{,}5$, $u=-0{,}15$ & $-0{,}15$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Conta da rampa.} Com $K=0{,}12$: $\kappa(K-\Delta) = 2{,}9\times0{,}072\approx0{,}21$ célula por unidade de tempo,
+então 8 células em $\approx 40$ (a figura~\ref{fig:ctrl} chega em $t\approx 42$). Com $K=0{,}06$: $\approx0{,}035$, ou
+seja $\approx 230$ (figura~\ref{fig:K}: $\approx250$).
+
+\begin{caixa}{Guarde}
+As duas leis usam o \emph{mesmo} modelo errado. A linearização cancela o que acha que é a dinâmica e herda o erro
+inteiro ($\Delta/k$). O SMC só precisa de um limite para o erro ($K>\Delta$): chega em tempo finito por uma rampa e
+fica com erro $\varphi\Delta/K$, que encolhe com $\varphi$.
+\end{caixa}
+
+%=====================================================================
+\section{Roteiro para a apresentação}
+
+\begin{enumerate}[leftmargin=*,itemsep=3pt]
+  \item \textbf{Modelo sem espaço e com espaço.} Clique em \emph{Minoria com mais status} e rode. Diga: ``a EDO prevê
+        que a minoria morre, mas com espaço a frente avança porque $\int f>0$''.
+  \item \textbf{Por que precisa de gradiente.} Diga que, com $s$ constante, a frente nunca para; uma isoglossa é uma
+        frente parada.
+  \item \textbf{O leque.} Clique em \emph{2ª mutação consonantal} e rode. Enquanto as linhas sobem (uns 15 s), explique
+        o gradiente. Quando travarem, aponte o tracejado (previsão) colado no contínuo (simulação) e o corte vertical
+        (a frente para onde $s$ cruza $\meio$).
+  \item \textbf{O controle.} Ligue o \emph{sliding mode} com $p_\text{ref}=8$. A linha sobe por uma rampa e para a
+        0,13 célula da referência laranja. Mostre os cards: erro medido ao lado do previsto.
+  \item \textbf{A comparação.} Troque para \emph{linearização}: a linha fica a quase uma célula. Esse é o argumento do
+        projeto.
+  \item \textbf{A condição $K>\Delta$} (se der tempo). Volte para o SMC e baixe $K$ para 0,03: a linha escapa para o
+        sul até $u$ saturar.
+\end{enumerate}
+
+\textbf{Dicas práticas.}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item Ligue o controle só depois que as linhas travarem; antes disso a medida de $p$ ainda está mudando por conta própria.
+  \item Ao trocar de lei, os gráficos de $p$ e $u$ recomeçam. A referência pode ser mudada com o controle ligado.
+  \item No modo gradiente a simulação é cinco vezes mais pesada (cinco palavras), por isso a animação fica limitada a
+        cerca de 25 unidades de tempo por segundo.
+  \item Para um degrau ``limpo'', deixe o controle ligado e arraste o slider de $p_\text{ref}$.
+\end{itemize}
+
+%=====================================================================
+\section{Perguntas que podem aparecer}
+
+\textbf{Se o modelo já gera as isoglossas, para que controle?} O modelo responde \emph{análise} (por que as linhas
+existem e onde ficam). O controle responde \emph{síntese}: é possível mover uma delas, com que esforço e com que
+garantia, mesmo com um modelo errado?
+
+\textbf{A planta é uma EDP; como cabe um controle de 1ª ordem?} O projeto foi feito no modelo reduzido da posição da
+frente, $\dot p = \kappa[u-\beta p]$, e aplicado na EDP completa. A simulação confirma as previsões do modelo reduzido.
+
+\textbf{E se $\kappa$ estiver errado?} Não muda o regime: $\kappa>0$ só escala a velocidade. Por isso o projeto usa
+$\hat\kappa = 1$ sem problema.
+
+\textbf{Por que não Fisher--KPP?} Com $a=1$ a reação vira monoestável e a frente nunca trava. Sem travamento não há
+isoglossa nem equilíbrio para mover.
+
+\textbf{De onde vem o erro que sobra no SMC?} Da camada-limite: dentro dela o controle é linear, com ganho $K/\varphi$.
+Diminuir $\varphi$ diminui o erro, mas traz de volta o chaveamento (chattering).
+
+\textbf{A geometria é real?} Não. O leque é ilustrativo; a afirmação do modelo é que cada palavra trava numa linha
+própria, onde o status local vale $\meio$.
+
+%=====================================================================
+\section{Limitações}
+
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item Esquema explícito: estável para $\Delta t\le0{,}2/D$. Frentes mais estreitas que uma célula ($D$ pequeno diante
+        de $c$) travam por causa da grade (\emph{pinning} numérico), o que não existe no modelo contínuo.
+  \item O status é um campo imposto; o modelo não explica \emph{por que} o prestígio cai rumo ao norte.
+  \item As palavras são independentes: o modelo não acopla uma mutação à outra.
+\end{itemize}
+
+%=====================================================================
+\appendix
+\section{Referência rápida}
+
+\textbf{Valores padrão do cenário da 2ª mutação.} $a=1{,}31$, $D=1$, $c=1$, $\beta=0{,}012$, grade $128\times128$,
+$\Delta t = 0{,}1$. Controle: $\hat p_0 = 4$, $\Delta=0{,}048$, $|u|\le0{,}15$, $K=0{,}12$, $\varphi=0{,}316$,
+$k=0{,}05$, $p_\text{ref}=8$.
+
+\textbf{Pelo console do navegador} (F12), a página expõe \texttt{ASD}:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \texttt{ASD.preset(6)}: aplica o cenário da 2ª mutação;
+  \item \texttt{ASD.run(300)}: avança 300 unidades de tempo sem animar;
+  \item \texttt{ASD.law('smc')}, \texttt{ASD.law('lin')}, \texttt{ASD.law('off')}: escolhe a lei;
+  \item \texttt{ASD.ctrl()}: devolve $t$, $p$, $u$, $p_\text{ref}$, $K$ e $\varphi$;
+  \item \texttt{ASD.iso()}: devolve, para cada palavra, a distância entre a isoglossa simulada e a prevista.
+\end{itemize}
+
+\textbf{Figuras deste guia.} As figuras \ref{fig:reacao}, \ref{fig:leque}, \ref{fig:trava}, \ref{fig:corte},
+\ref{fig:ctrl} e \ref{fig:K} vêm de \texttt{figuras.py}, que reimplementa em \texttt{numpy} exatamente o modelo da
+página e dá os mesmos números (cerca de 1 minuto para rodar). As outras são capturas de tela da página.
+
+\end{document}

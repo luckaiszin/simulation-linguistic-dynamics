@@ -1,0 +1,279 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\sgn}{\operatorname{sign}}
+\newcommand{\sat}{\operatorname{sat}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\title{Controle Não Linear na prática\\[2pt]
+\large Lista de exercícios para resolver à mão, do modelo de Abrams--Strogatz ao \emph{sliding mode}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\textbf{Como usar.} São dois exercícios por tema, na ordem do roteiro; o tema 6 aplica tudo à segunda mutação consonantal e o tema 7 dá a base da abertura (Kurgan $\times$ Anatólia). Em cada tema, o primeiro exercício
+é um caso ``de livro'' para fixar a técnica e o segundo aplica essa técnica ao modelo de competição de línguas
+\[
+  \dot x = c\big[(1-x)\,x^{a}\,s - x\,(1-x)^{a}\,(1-s)\big],\qquad x\in[0,1],\ s\in[0,1],\ c>0,
+\]
+em que $x$ é a fração de falantes da língua X e $s$ é o prestígio de X. Tente resolver tudo antes de olhar o
+gabarito, que está no fim.
+
+%=====================================================================
+\section{Equilíbrios e estabilidade em 1D}
+
+\textbf{Exercício 1.1} (modelo biestável). Considere $\dot x = x(1-x)(x-\theta)$, com $0<\theta<1$.
+\begin{enumerate}[label=(\alph*)]
+  \item Encontre todos os pontos de equilíbrio.
+  \item Classifique cada um pelo sinal de $f'(x^*)$.
+  \item Desenhe a reta de fase. Para onde vai a trajetória que começa em $x_0=\theta/2$? E em $x_0=(1+\theta)/2$?
+\end{enumerate}
+
+\textbf{Exercício 1.2} (línguas com $a=1$). Faça $a=1$ no modelo.
+\begin{enumerate}[label=(\alph*)]
+  \item Mostre que o modelo se reduz a $\dot x = \lambda\, x(1-x)$ e escreva $\lambda$ em função de $c$ e $s$.
+  \item Encontre os equilíbrios e diga qual é estável quando $s>1/2$, quando $s<1/2$ e quando $s=1/2$.
+  \item Resolva a EDO explicitamente (é a logística) e interprete: qual língua sobrevive?
+\end{enumerate}
+
+%=====================================================================
+\section{Bifurcações}
+
+\textbf{Exercício 2.1} (sela-nó e transcrítica). Para cada sistema, encontre os equilíbrios em função de $\mu$,
+classifique-os e desenhe o diagrama de bifurcação ($x^*$ contra $\mu$, com linha cheia para estável e tracejada para instável):
+\[
+  \text{(a)}\ \dot x = \mu - x^2 \qquad\qquad \text{(b)}\ \dot x = \mu x - x^2 .
+\]
+
+\textbf{Exercício 2.2} (a bifurcação em $a=1$). Faça $s=1/2$ no modelo.
+\begin{enumerate}[label=(\alph*)]
+  \item Mostre que $x^*=1/2$ é equilíbrio para qualquer $a>0$.
+  \item Calcule $f'(1/2)$ e mostre que $f'(1/2) = c\,(a-1)\,2^{-a}$.
+  \item Conclua: para quais valores de $a$ a coexistência é estável? O que acontece com as duas línguas quando $a>1$?
+\end{enumerate}
+
+%=====================================================================
+\section{Estabilidade de Lyapunov}
+
+\textbf{Exercício 3.1} (quando a linearização falha).
+\begin{enumerate}[label=(\alph*)]
+  \item Para $\dot x = -x^3$, mostre que a linearização em $x=0$ não decide a estabilidade.
+  \item Use $V(x)=\tfrac12 x^2$ para provar que a origem é globalmente assintoticamente estável.
+  \item Para $\dot x = -x + x^3$, use a mesma $V$ e encontre uma região em que você \emph{garante} a convergência para $0$.
+        Compare com os equilíbrios do sistema.
+\end{enumerate}
+
+\textbf{Exercício 3.2} (LaSalle). Considere o oscilador com amortecimento não linear
+\[
+  \dot x_1 = x_2,\qquad \dot x_2 = -x_1 - x_2^3 .
+\]
+\begin{enumerate}[label=(\alph*)]
+  \item Com $V = \tfrac12(x_1^2+x_2^2)$, calcule $\dot V$. Por que só esse cálculo não basta para concluir estabilidade assintótica?
+  \item Use o princípio de invariância de LaSalle para concluir que a origem é globalmente assintoticamente estável.
+\end{enumerate}
+
+%=====================================================================
+\section{Linearização por realimentação}
+
+\textbf{Exercício 4.1} (escape em tempo finito e saturação). Considere $\dot x = x^2 + u$.
+\begin{enumerate}[label=(\alph*)]
+  \item Com $u=0$ e $x_0=1$, resolva a EDO e mostre que $x(t)$ explode em tempo finito.
+  \item Projete $u$ de modo que a malha fechada seja $\dot x = -kx$, com $k>0$.
+  \item Agora suponha $|u|\le 1$. Mostre que \emph{nenhum} controle consegue levar $x$ a $0$ se $x_0>1$.
+        Qual é a lição sobre saturação?
+\end{enumerate}
+
+\textbf{Exercício 4.2} (estabilizando a coexistência). Escreva o modelo na forma $\dot x = f(x) + g(x)\,s$.
+\begin{enumerate}[label=(\alph*)]
+  \item Identifique $f(x)$ e $g(x)$ e mostre que $g(x)>0$ para $0<x<1$.
+  \item Com $e=x-x_{\text{ref}}$, encontre a lei $s(x)$ que impõe $\dot e = -k e$. Prove a convergência usando $V=\tfrac12 e^2$.
+  \item Para $a=1$, mostre que o prestígio de regime é $s_{\text{eq}}=1/2$ qualquer que seja $x_{\text{ref}}$, e escreva $s(x)$ explicitamente.
+  \item Para $a=1$, $c=1$, $k=1$ e $x_{\text{ref}}=0{,}4$, calcule $s$ em $x=0{,}2$. O valor respeita $0\le s\le 1$?
+\end{enumerate}
+
+%=====================================================================
+\section{Controle por modos deslizantes}
+
+\textbf{Exercício 5.1} (parâmetro incerto). Considere $\dot x = \theta x^2 + u$, com $\theta\in[0{,}5;\ 1{,}5]$
+desconhecido e estimativa $\hat\theta=1$.
+\begin{enumerate}[label=(\alph*)]
+  \item Mostre que a lei $u = -\hat\theta x^2 - kx$ (linearização com $\theta$ errado) deixa um termo de erro. Para $\theta=1{,}5$,
+        existe $x_0$ para o qual a malha fechada diverge?
+  \item Com a superfície $\sigma=x$, projete $u = -\hat\theta x^2 - \big(\rho(x)+\eta\big)\sgn(x)$ escolhendo $\rho(x)$
+        de modo que $\sigma\dot\sigma \le -\eta|\sigma|$ para todo $\theta$ admissível.
+  \item Mostre que $x$ chega a $0$ em tempo $t_r \le |x_0|/\eta$.
+\end{enumerate}
+
+\textbf{Exercício 5.2} (duplo integrador com perturbação). Considere $\ddot x = u + d(t)$, com $|d(t)|\le D$.
+\begin{enumerate}[label=(\alph*)]
+  \item Com $\sigma=\dot x + \lambda x$ ($\lambda>0$), mostre que a lei $u=-\lambda\dot x - K\sgn(\sigma)$ com $K>D$ garante
+        $\sigma\dot\sigma\le -(K-D)|\sigma|$.
+  \item Sobre $\sigma=0$, qual é a dinâmica de $x$? Com que taxa ele converge?
+  \item Explique o que é \emph{chattering} e por que trocar $\sgn(\sigma)$ por $\sat(\sigma/\phi)$ resolve o problema.
+        O que se perde com essa troca?
+\end{enumerate}
+
+%=====================================================================
+\section{Ondas que travam: a segunda mutação consonantal}
+
+Agora cada célula $i$ de um eixo sul$\to$norte tem a fração $x_i$ que usa a forma mutada (\emph{ich}, \emph{machen})
+e vale $\dot x_i = R(x_i;s) + D\,(x_{i+1}-2x_i+x_{i-1})$, em que $R$ é o lado direito do modelo acima.
+
+\textbf{Exercício 6.1} (para que lado a frente anda).
+\begin{enumerate}[label=(\alph*)]
+  \item Usando $\int_0^1 (1-x)\,x^a\,dx = \dfrac{1}{(a+1)(a+2)}$ (e a simetria $x\leftrightarrow 1-x$), mostre que
+        \[ \int_0^1 R(x;s)\,dx = \frac{c\,(2s-1)}{(a+1)(a+2)} . \]
+  \item No contínuo, uma onda viajante $x(\xi)$, com $\xi = i - vt$, $x\to1$ no sul ($\xi\to-\infty$) e $x\to0$ no norte,
+        satisfaz $-v\,x' = D\,x'' + R(x)$. Multiplique por $x'$ e integre em $\xi$ para mostrar que
+        $v\int (x')^2\,d\xi = \int_0^1 R\,dx$.
+  \item Conclua: para que valores de $s$ a forma mutada avança para o norte, recua ou fica parada?
+\end{enumerate}
+
+\textbf{Exercício 6.2} (controlando onde a isoglossa para). Perto de $s=1/2$, a velocidade da frente é
+$v\approx\kappa\,(s-\tfrac12)$, com $\kappa>0$. Suponha que o prestígio caia rumo ao norte e que haja uma campanha $u(t)$:
+$s(i,t) = \tfrac12 - \beta\,(i-i^*) + u(t)$. A posição $p(t)$ da isoglossa obedece então ao modelo reduzido
+\[ \dot p = \kappa\,\big[u - \beta\,(p - i^*)\big]. \]
+\begin{enumerate}[label=(\alph*)]
+  \item Com $u=0$, encontre o equilíbrio e prove, com $V=\tfrac12(p-i^*)^2$, que ele é estável. Interprete: por que cada
+        palavra trava numa linha diferente?
+  \item O controlador conhece mal o sistema: usa $\hat\imath^*$ no lugar de $i^*$ e $\hat\kappa$ no lugar de $\kappa$.
+        Com $e = p - p_{\text{ref}}$ e $u = \beta(p-\hat\imath^*) - (k/\hat\kappa)\,e$, encontre o erro de regime.
+        Ele depende de $\kappa$?
+  \item Com o \emph{sliding mode} $u = \beta(p-\hat\imath^*) - K\,\sat(e/\phi)$, mostre que, se $K>\beta\,|i^*-\hat\imath^*|$,
+        o erro entra na camada $|e|\le\phi$. Calcule o erro de regime dentro dela.
+  \item Com $\beta=0{,}012$, $i^*-\hat\imath^*=4$, $k=0{,}05$, $\hat\kappa=1$, $K=0{,}12$ e $\phi=0{,}3$, calcule os dois erros
+        e compare com a figura 4 de \texttt{mutacao\_consonantal.py}.
+\end{enumerate}
+
+%=====================================================================
+\section{Abertura: onda de Fisher e identificação (Kurgan $\times$ Anatólia)}
+
+\textbf{Exercício 7.1} (velocidade da onda de Fisher--KPP). Considere $n_t = D\,n_{xx} + r\,n(1-n)$.
+\begin{enumerate}[label=(\alph*)]
+  \item Na ponta da frente, $n\ll1$. Linearize e procure soluções $n\propto e^{-\lambda(x-ct)}$. Mostre que
+        $c(\lambda) = D\lambda + r/\lambda$ e que a menor velocidade possível é $c^* = 2\sqrt{Dr}$.
+  \item Com $r=0{,}025$/ano, calcule o $D$ (em km$^2$/ano) que dá $c=1$ km/ano (ritmo típico citado para a
+        expansão da agricultura) e o que dá $c=4$ km/ano. Compare com os $D$ que \texttt{kurgan.py} identifica.
+  \item No modelo de duas camadas, a língua só acompanha os migrantes onde $s(n)>1/2$. Usando o tema 6,
+        explique por que a frente da \emph{língua} trava onde chegam pouquíssimos migrantes, mesmo que a frente
+        da \emph{população} continue andando.
+\end{enumerate}
+
+\textbf{Exercício 7.2} (identificação por mínimos quadrados). O modelo prevê chegadas $t_k = t_0 + \Delta t_k(D)$
+nos sítios $k=1,\dots,m$, e as datas observadas são $o_k$.
+\begin{enumerate}[label=(\alph*)]
+  \item Para $D$ fixo, mostre que o $t_0$ que minimiza $J(t_0)=\sum_k (o_k - t_0 - \Delta t_k)^2$ é a média dos
+        resíduos $o_k-\Delta t_k$.
+  \item Se a hipótese exige $t_0\in[t_a,t_b]$, mostre que o ótimo é a média ``cortada'' para dentro do intervalo.
+        (Dica: $J$ é uma parábola em $t_0$.)
+  \item Três sítios: $o=(-3000,\,-2800,\,-2200)$ e $\Delta t=(900,\,1200,\,1700)$ anos. Calcule $t_0$ e o RMSE
+        sem restrição. Depois, refaça com a janela da Anatólia, $t_0\in[-7500,-6500]$.
+  \item Por que não faz sentido deixar $t_0$ livre para a hipótese da Anatólia?
+\end{enumerate}
+
+%=====================================================================
+\newpage
+\section*{Gabarito}
+
+\textbf{1.1.} (a) $x^*\in\{0,\theta,1\}$.
+(b) Pela regra do produto, em cada raiz só sobrevive o termo em que a raiz não é derivada:
+$f'(0)=-\theta<0$ (estável), $f'(\theta)=\theta(1-\theta)>0$ (instável), $f'(1)=-(1-\theta)<0$ (estável).
+(c) $\dot x>0$ em $(\theta,1)$ e $\dot x<0$ em $(0,\theta)$. A trajetória que começa em $\theta/2$ vai para $0$;
+a que começa em $(1+\theta)/2$ vai para $1$. O ponto $\theta$ é um \emph{limiar}: é a mesma estrutura do modelo de línguas com $a>1$.
+
+\textbf{1.2.} (a) $\dot x = c\,x(1-x)\,[s-(1-s)] = c(2s-1)\,x(1-x)$, logo $\lambda=c(2s-1)$.
+(b) Equilíbrios $0$ e $1$, com $f'(0)=\lambda$ e $f'(1)=-\lambda$. Se $s>1/2$, $x=1$ é estável (X vence);
+se $s<1/2$, $x=0$ é estável (Y vence); se $s=1/2$, $\dot x\equiv0$ e todo ponto é equilíbrio (estável, mas não assintoticamente).
+(c) $x(t)=\dfrac{x_0e^{\lambda t}}{1-x_0+x_0e^{\lambda t}}$. Para $x_0\in(0,1)$, quem tem mais prestígio sempre vence,
+qualquer que seja o número inicial de falantes.
+
+\textbf{2.1.} (a) Para $\mu<0$ não há equilíbrios; para $\mu>0$, $x^*=\pm\sqrt\mu$, com $f'(\pm\sqrt\mu)=\mp2\sqrt\mu$:
+$+\sqrt\mu$ é estável e $-\sqrt\mu$ instável. Há uma sela-nó em $\mu=0$.
+(b) $x^*=0$ e $x^*=\mu$, com $f'(0)=\mu$ e $f'(\mu)=-\mu$. Os dois equilíbrios trocam de estabilidade em $\mu=0$: é uma transcrítica.
+
+\textbf{2.2.} (a) Com $s=1/2$, $f(1/2)=\tfrac c2\big[\tfrac12\cdot2^{-a}-\tfrac12\cdot2^{-a}\big]=0$.
+(b) Com $h(x)=(1-x)x^a-x(1-x)^a$, temos
+$h'(x)=-x^a+a(1-x)x^{a-1}-(1-x)^a+a\,x(1-x)^{a-1}$. Em $x=1/2$, cada termo vale $\pm2^{-a}$ ou $a\,2^{-a}$, e
+$h'(1/2)=2(a-1)2^{-a}$. Logo $f'(1/2)=\tfrac c2h'(1/2)=c(a-1)2^{-a}$.
+(c) A coexistência é estável se $a<1$ e instável se $a>1$. Com $a>1$, a língua que começa em maioria leva a outra à extinção.
+Os dados de Abrams--Strogatz dão $a\approx1{,}31$, daí a ``morte de línguas''.
+
+\textbf{3.1.} (a) $f'(0)=0$: autovalor nulo, caso não hiperbólico, e a linearização nada diz.
+(b) $\dot V = x\dot x=-x^4<0$ para $x\ne0$, e $V$ é radialmente ilimitada. Logo a origem é GAS.
+(c) $\dot V=-x^2+x^4=-x^2(1-x^2)<0$ para $0<|x|<1$. Os conjuntos de nível $\{V<c\}$ com $c<1/2$ ficam dentro dessa faixa,
+então a convergência está garantida para $|x_0|<1$. É exatamente a região de atração, já que $x=\pm1$ são equilíbrios (instáveis).
+
+\textbf{3.2.} (a) $\dot V = x_1x_2+x_2(-x_1-x_2^3)=-x_2^4\le0$. Ele se anula em todo o eixo $x_2=0$, e não só na origem,
+então $\dot V$ é apenas semidefinida: só dá para concluir estabilidade, não convergência.
+(b) $E=\{\dot V=0\}=\{x_2=0\}$. Uma trajetória que fica em $E$ tem $x_2\equiv0$, logo $\dot x_2=-x_1\equiv0$, ou seja, $x_1\equiv0$.
+O maior conjunto invariante em $E$ é a origem. Como $V$ é radialmente ilimitada, a origem é GAS (LaSalle/Barbashin--Krasovskii).
+
+\textbf{4.1.} (a) $\dot x=x^2$, $x_0=1$ dá $x(t)=1/(1-t)$, que explode em $t=1$.
+(b) $u=-x^2-kx$.
+(c) Com $|u|\le1$, temos $\dot x\ge x^2-1>0$ sempre que $x>1$; logo $x$ só cresce e nunca volta.
+A lição: com saturação, a estabilização deixa de ser global, e a região de atração fica limitada pelo que o atuador consegue.
+
+\textbf{4.2.} (a) $f(x)=-c\,x(1-x)^a$ e $g(x)=c\big[(1-x)x^a+x(1-x)^a\big]$, que é soma de termos positivos em $(0,1)$.
+(b) $\dot e = f+gs$. Impondo $\dot e=-ke$, obtemos $s=\dfrac{-k(x-x_{\text{ref}})-f(x)}{g(x)}$.
+Assim $\dot V=e\dot e=-ke^2<0$ e $e\to0$ exponencialmente (enquanto $s$ não satura).
+(c) Com $a=1$: $f=-c\,x(1-x)$ e $g=2c\,x(1-x)$. Então $s_{\text{eq}}=-f/g=1/2$ e
+$s(x)=\dfrac12-\dfrac{k(x-x_{\text{ref}})}{2c\,x(1-x)}$.
+(d) $s=0{,}5-\dfrac{1\cdot(-0{,}2)}{2\cdot0{,}2\cdot0{,}8}=0{,}5+0{,}625=1{,}125>1$: o controle satura em $s=1$.
+Perto das bordas ($x\to0$ ou $x\to1$), $g\to0$ e o controle pede ``infinito'', que é o mesmo fenômeno do exercício 4.1.
+
+\textbf{5.1.} (a) A malha fechada fica $\dot x=(\theta-1)x^2-kx$. Com $\theta=1{,}5$, temos $\dot x=0{,}5x^2-kx>0$ para $x>2k$:
+diverge se $x_0>2k$. O erro de modelo vence para estados grandes.
+(b) $\sigma\dot\sigma = x\big[(\theta-1)x^2-(\rho+\eta)\sgn x\big]\le|\theta-1|\,x^2|x|-(\rho+\eta)|x|$.
+Com $|\theta-1|\le0{,}5$, basta $\rho(x)=0{,}5\,x^2$ para obter $\sigma\dot\sigma\le-\eta|\sigma|$.
+(c) $\tfrac{d}{dt}|x|\le-\eta$, logo $|x(t)|\le|x_0|-\eta t$ e $x$ chega a $0$ em $t_r\le|x_0|/\eta$.
+
+\textbf{5.2.} (a) $\dot\sigma=\ddot x+\lambda\dot x=-K\sgn\sigma+d$. Então $\sigma\dot\sigma=-K|\sigma|+d\sigma\le-(K-D)|\sigma|$.
+(b) $\dot x=-\lambda x$, ou seja, $x(t)=x(t_r)e^{-\lambda(t-t_r)}$: decaimento exponencial com taxa $\lambda$,
+\emph{independente} de $d(t)$. Essa é a ``invariância'' do modo deslizante.
+(c) Na prática a comutação de $\sgn$ não é instantânea (há amostragem e atrasos), e o controle oscila em alta frequência
+em torno de $\sigma=0$: é o chattering. Com $\sat(\sigma/\phi)$ o controle fica contínuo dentro da camada $|\sigma|\le\phi$.
+O preço é perder a convergência exata: o estado fica confinado numa vizinhança de largura da ordem de $\phi$
+(na simulação da Parte B, isso aparece como o erro final pequeno, mas não nulo, do sliding mode).
+
+\textbf{6.1.} (a) Trocando $x\to1-x$, $\int_0^1 x(1-x)^a dx = \int_0^1(1-x)x^a dx = \frac{1}{(a+1)(a+2)}$. Logo
+$\int_0^1R\,dx = c\,[s-(1-s)]\frac{1}{(a+1)(a+2)} = \frac{c(2s-1)}{(a+1)(a+2)}$.
+(b) $-v\int(x')^2d\xi = D\big[\tfrac12(x')^2\big]_{-\infty}^{\infty} + \int R(x)\,x'\,d\xi = 0 + \int_1^0R\,dx = -\int_0^1R\,dx$.
+(c) O sinal de $v$ é o sinal de $2s-1$: a frente avança para o norte se $s>1/2$, recua se $s<1/2$ e trava em $s=1/2$,
+qualquer que seja $a$. No discreto, com $D$ pequeno, ela trava numa \emph{faixa} em torno de $1/2$ (figura 1A).
+
+\textbf{6.2.} (a) O equilíbrio é $p=i^*$, onde $s=1/2$. $\dot V=(p-i^*)\dot p=-\kappa\beta(p-i^*)^2<0$: estável, com taxa $\kappa\beta$.
+Cada palavra tem seu próprio $i^*$ (o ponto em que o prestígio da forma mutada cai para $1/2$), e por isso há várias linhas.
+(b) $\dot p = \kappa\,[\beta(i^*-\hat\imath^*) - (k/\hat\kappa)e]$. No regime, $\dot p=0$ dá $e_\infty = \beta(i^*-\hat\imath^*)\,\hat\kappa/k$.
+O erro não depende de $\kappa$ (que só muda a rapidez), mas depende do erro em $i^*$.
+(c) $\dot e = \kappa[\beta(i^*-\hat\imath^*) - K\sat(e/\phi)]$. Fora da camada, $e\dot e\le-\kappa\,(K-\beta|i^*-\hat\imath^*|)\,|e|<0$.
+Dentro dela, o regime é $e_\infty = \phi\,\beta(i^*-\hat\imath^*)/K$.
+(d) Linearização: $0{,}048/0{,}05 = 0{,}96$ célula. Sliding mode: $0{,}3\cdot0{,}048/0{,}12 = 0{,}12$ célula.
+São exatamente os erros que a simulação imprime: o modelo reduzido de uma variável prevê o sistema distribuído.
+
+\textbf{7.1.} (a) Linearizando, $n_t = Dn_{xx}+rn$. Com $n=e^{-\lambda(x-ct)}$: $\lambda c = D\lambda^2 + r$, ou seja,
+$c=D\lambda+r/\lambda$. O mínimo em $\lambda$ ocorre em $\lambda^*=\sqrt{r/D}$, e vale $c^*=2\sqrt{Dr}$
+(a frente escolhe essa velocidade mínima quando o dado inicial é localizado).
+(b) $D=c^2/(4r)$: para $c=1$ km/ano, $D=10$ km$^2$/ano; para $c=4$, $D=160$ km$^2$/ano. A identificação dá
+$D\approx11$ para a Anatólia e $D\approx180$ para Kurgan: um ritmo de agricultura contra um ritmo de pastores a cavalo.
+(c) A língua é biestável: onde $n$ é tão pequeno que $s(n)<1/2$, a velocidade da frente de língua tem sinal negativo
+ou nulo (exercício 6.1), e ela não entra, mesmo com a população migrante se espalhando por difusão.
+
+\textbf{7.2.} (a) $J'(t_0)=-2\sum_k(o_k-t_0-\Delta t_k)=0$ dá $t_0=\frac1m\sum_k(o_k-\Delta t_k)$.
+(b) $J$ é uma parábola com mínimo em $\bar t_0$. Se $\bar t_0$ está fora de $[t_a,t_b]$, $J$ é monótona no intervalo,
+e o mínimo fica na ponta mais próxima: $t_0=\min(\max(\bar t_0,t_a),t_b)$.
+(c) Resíduos: $-3900,\,-4000,\,-3900$, logo $t_0\approx-3933$. Erros: $+33,\,-67,\,+33$, e RMSE $\approx47$ anos.
+Com a janela da Anatólia, $t_0=-6500$ e os erros viram $+2600,\,+2500,\,+2600$: RMSE $\approx2567$ anos.
+(d) A hipótese da Anatólia \emph{é} a afirmação de que a expansão começou com a agricultura, por volta de 7000 a.C.
+Deixar $t_0$ livre a transforma em ``uma onda rápida que sai da Anatólia em 4000 a.C.'', que é outra hipótese.
+Identificar parâmetros só faz sentido dentro do que a hipótese permite.
+
+\end{document}

@@ -1,0 +1,401 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\sgn}{\operatorname{sign}}
+\newcommand{\sat}{\operatorname{sat}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+% caixa simples, sem pacotes extras
+\newenvironment{caixa}[1]
+  {\par\smallskip\noindent\begin{tabular}{|p{0.95\linewidth}|}\hline\textbf{#1}\\[2pt]}
+  {\\\hline\end{tabular}\par\smallskip}
+
+\title{Controle por modos deslizantes (SMC)\\[2pt]
+\large Apostila para entender os conceitos, resolver os exercícios 5.1, 5.2 e 6.2\\ e explicar o projeto de controle da isoglossa}
+\date{}
+
+\begin{document}
+\maketitle
+
+\textbf{Como usar.} Leia as seções 1 a 6 na ordem: cada uma termina com o que você precisa guardar. A seção 7 resolve
+dois exemplos ``de livro'' que são os exercícios 5.1 e 5.2. A seção 8 aplica tudo ao seu trabalho (o exercício 6.2 e o
+script \texttt{smc\_explorar.py}), com as contas batendo com a simulação. No fim há perguntas que o professor pode
+fazer, um mapa conceito $\to$ exercício $\to$ figura e leituras.
+
+\tableofcontents
+
+%=====================================================================
+\section{Por que existe o sliding mode}
+
+Todo controlador é projetado com um \emph{modelo} da planta, e todo modelo está errado. A pergunta do SMC é:
+\emph{como garantir que o erro vai a zero sabendo apenas um limite para o erro do modelo?}
+
+\textbf{O problema, num exemplo.} Considere $\dot x = \theta x^2 + u$, com $\theta$ desconhecido em $[0{,}5;\ 1{,}5]$, e
+estimativa $\hat\theta = 1$. A linearização por realimentação cancela o que acha que é a dinâmica:
+\[
+  u = -\hat\theta x^2 - kx \quad\Longrightarrow\quad \dot x = (\theta-\hat\theta)\,x^2 - kx .
+\]
+Se $\theta = 1{,}5$, sobra $+0{,}5x^2$, que vence o $-kx$ quando $x > 2k$: o sistema \emph{diverge}. O cancelamento
+só funciona se o modelo for exato.
+
+\textbf{A ideia do SMC.} Em vez de cancelar a dinâmica exatamente, usar um termo que \emph{domina} qualquer erro de
+modelo dentro de um limite conhecido. Esse termo é descontínuo ($-K\sgn\sigma$) e empurra o sistema para uma
+superfície $\sigma = 0$ onde o comportamento é o que você escolheu.
+
+\begin{caixa}{Guarde}
+A linearização precisa do modelo \emph{exato}. O sliding mode precisa só de um \emph{limite} para o erro do modelo.
+\end{caixa}
+
+%=====================================================================
+\section{Ferramentas que você já tem (e vai usar)}
+
+\textbf{Forma afim no controle.} Quase tudo aqui tem a forma $\dot x = f(x) + g(x)\,u$, com $g \neq 0$. Se $f$ e $g$
+fossem conhecidos, $u = \big(-f + v\big)/g$ daria $\dot x = v$ (linearização, tema 4).
+
+\textbf{Lyapunov em uma variável.} Com $V = \tfrac12 e^2$, temos $\dot V = e\,\dot e$. Se $\dot V < 0$ para $e \neq 0$,
+o erro cai. Esse é o mesmo raciocínio do tema 3, mas agora \emph{você escolhe} $\dot e$ através de $u$.
+
+\textbf{Sinal e saturação.}
+\[
+  \sgn(\sigma) = \begin{cases} +1 & \sigma > 0\\ -1 & \sigma < 0\end{cases}
+  \qquad
+  \sat(\sigma/\phi) = \begin{cases} \sigma/\phi & |\sigma| \le \phi\\ \sgn(\sigma) & |\sigma| > \phi\end{cases}
+\]
+
+\begin{center}
+\begin{tikzpicture}[scale=1.1]
+  \draw[->] (-2,0) -- (2,0) node[right] {$\sigma$};
+  \draw[->] (0,-1.3) -- (0,1.4);
+  \draw[very thick] (-1.8,-1) -- (0,-1); \draw[very thick] (0,1) -- (1.8,1);
+  \draw[dashed] (0,-1) -- (0,1);
+  \node at (0,1.65) {$\sgn(\sigma)$};
+  \begin{scope}[xshift=5cm]
+  \draw[->] (-2,0) -- (2,0) node[right] {$\sigma$};
+  \draw[->] (0,-1.3) -- (0,1.4);
+  \draw[very thick] (-1.8,-1) -- (-0.6,-1) -- (0.6,1) -- (1.8,1);
+  \draw (0.6,0.08) -- (0.6,-0.08) node[below] {$\phi$};
+  \draw (-0.6,0.08) -- (-0.6,-0.08) node[below] {$-\phi$};
+  \node at (0,1.65) {$\sat(\sigma/\phi)$};
+  \end{scope}
+\end{tikzpicture}
+\end{center}
+
+\begin{caixa}{Guarde}
+$\sgn$ é a versão ``ideal'' (descontínua); $\sat$ é a versão prática (contínua), que é reta de inclinação $1/\phi$
+dentro da faixa $|\sigma|\le\phi$.
+\end{caixa}
+
+%=====================================================================
+\section{A superfície de deslizamento}
+
+\textbf{Definição.} Escolhe-se uma função $\sigma(x)$, a \emph{superfície de deslizamento}, tal que:
+\begin{enumerate}[nosep]
+  \item sobre $\sigma = 0$ o sistema se comporta como você quer (o erro decai);
+  \item $\dot\sigma$ depende de $u$ diretamente (grau relativo 1 em relação a $u$).
+\end{enumerate}
+
+\textbf{Primeira ordem.} Se $\dot x = f + g u$ e o objetivo é $x \to x_{\text{ref}}$ (constante), use
+$\sigma = e = x - x_{\text{ref}}$. Sobre $\sigma=0$ o erro já é zero.
+
+\textbf{Segunda ordem.} Se $\ddot x = f + g u$, a escolha $\sigma = e$ não serve: $\dot\sigma = \dot e$ não depende de $u$.
+Use
+\[
+  \sigma = \dot e + \lambda e, \qquad \lambda > 0 .
+\]
+Sobre $\sigma = 0$ vale $\dot e = -\lambda e$, logo $e(t) = e(t_r)\,e^{-\lambda (t-t_r)}$: o erro decai com a taxa que você
+escolheu. Um problema de 2ª ordem virou um de 1ª ordem em $\sigma$. Essa \textbf{redução de ordem} é a primeira grande ideia.
+
+\begin{center}
+\begin{tikzpicture}[scale=1.15]
+  \draw[->] (-3,0) -- (3,0) node[right] {$e$};
+  \draw[->] (0,-2.1) -- (0,2.2) node[above] {$\dot e$};
+  \draw[very thick] (-1.8,1.98) -- (1.8,-1.98) node[below right] {$\sigma = \dot e + \lambda e = 0$};
+  \draw[->,thick] (2.4,1.6) .. controls (2.0,0.4) and (1.6,-0.2) .. (1.2,-1.28);
+  \draw[->,thick] (1.2,-1.28) -- (0.25,-0.27);
+  \draw[->,thick] (-2.5,-1.4) .. controls (-2.0,-0.3) and (-1.6,0.6) .. (-1.1,1.21);
+  \draw[->,thick] (-1.1,1.21) -- (-0.25,0.27);
+  \node[align=left,font=\small] at (2.55,2.0) {fase de alcance};
+  \node[align=left,font=\small] at (-1.0,-1.1) {fase de\\deslizamento};
+  \draw[->,thin] (-0.45,-0.75) -- (0.55,-0.6);
+\end{tikzpicture}
+\end{center}
+
+\textbf{Duas fases.} (1) \emph{Alcance}: o controle leva o estado até $\sigma=0$. (2) \emph{Deslizamento}: o estado escorrega
+sobre a superfície até a origem, com a dinâmica escolhida, \emph{sem depender da incerteza} (seção 7.2).
+
+\begin{caixa}{Guarde}
+$\sigma$ é escolhida para (i) ter grau relativo 1 em $u$ e (ii) dar a dinâmica desejada sobre $\sigma=0$.
+Em 1ª ordem, $\sigma = e$; em 2ª ordem, $\sigma = \dot e + \lambda e$.
+\end{caixa}
+
+%=====================================================================
+\section{A condição de alcance (o coração do método)}
+
+Queremos garantir que $\sigma$ vai a zero. Com $V = \tfrac12\sigma^2$, pedir $\dot V < 0$ basta para convergir, mas
+o SMC pede mais:
+\[
+  \boxed{\ \sigma\,\dot\sigma \le -\eta\,|\sigma|, \qquad \eta > 0\ }
+\]
+
+\textbf{Por que isso dá tempo finito.} Para $\sigma \neq 0$, divida por $|\sigma|$: $\sgn(\sigma)\,\dot\sigma \le -\eta$, isto é,
+$\dfrac{d}{dt}|\sigma| \le -\eta$. Integrando,
+\[
+  |\sigma(t)| \le |\sigma(0)| - \eta\,t \quad\Longrightarrow\quad t_r \le \frac{|\sigma(0)|}{\eta}.
+\]
+
+\textbf{Compare com a convergência exponencial.} Se $\dot\sigma = -k\sigma$, então $\sigma(t) = \sigma_0 e^{-kt}$:
+chega perto, mas \emph{nunca} chega a zero. Com $\sigma\dot\sigma \le -\eta|\sigma|$, a ``velocidade'' de aproximação
+não diminui perto da superfície, e ela é atingida.
+
+\textbf{Interpretação geométrica.} $\sigma\dot\sigma<0$ diz que, de qualquer lado da superfície, o estado aponta
+\emph{para} ela: a superfície é atrativa. O $\eta$ é a ``folga'' que garante que ele chega.
+
+\begin{caixa}{Guarde}
+$\sigma\dot\sigma \le -\eta|\sigma|$ $\Rightarrow$ $\sigma$ chega a zero em $t_r \le |\sigma_0|/\eta$.
+É Lyapunov com $V=\tfrac12\sigma^2$ e uma exigência mais forte que $\dot V<0$.
+\end{caixa}
+
+%=====================================================================
+\section{A receita de projeto}
+
+Para $\dot x = f(x) + g(x)\,u$, com modelo $\hat f$ e erro limitado $|f - \hat f| \le F(x)$ (suponha $g$ conhecido e $>0$
+para simplificar):
+
+\begin{enumerate}
+  \item \textbf{Escolha} $\sigma$ (seção 3). Aqui, $\sigma = e = x - x_{\text{ref}}$.
+  \item \textbf{Derive} $\sigma$: $\dot\sigma = f + g u - \dot x_{\text{ref}}$.
+  \item \textbf{Controle equivalente estimado:} o $u$ que faria $\dot\sigma = 0$ se o modelo fosse exato,
+        $\hat u_{\text{eq}} = \big(-\hat f + \dot x_{\text{ref}}\big)/g$.
+  \item \textbf{Some o termo descontínuo:}
+  \[
+    u = \hat u_{\text{eq}} - \frac{K}{g}\,\sgn(\sigma)
+    \quad\Longrightarrow\quad
+    \dot\sigma = (f - \hat f) - K\sgn(\sigma).
+  \]
+  \item \textbf{Escolha o ganho:} $\sigma\dot\sigma = (f-\hat f)\,\sigma - K|\sigma| \le (F - K)\,|\sigma|$. Logo
+  \[
+    \boxed{\ K = F(x) + \eta\ } \quad\Longrightarrow\quad \sigma\dot\sigma \le -\eta|\sigma| .
+  \]
+\end{enumerate}
+
+\textbf{O controle equivalente.} Sobre a superfície, $\sigma=\dot\sigma=0$. O $u$ que mantém isso é o
+\emph{controle equivalente} $u_{\text{eq}}$. Com o $\sgn$ ideal, o controle chaveia infinitamente rápido e a sua
+\emph{média} é $u_{\text{eq}}$: o chaveamento ``descobre'' o termo que o modelo não sabe.
+
+\textbf{Incerteza casada.} O método funciona porque o erro de modelo entra pelo mesmo canal que $u$ (``incerteza
+casada'', \emph{matched}). Uma perturbação que entra por outro caminho não pode ser dominada desse jeito.
+
+\begin{caixa}{Guarde: a receita em uma linha}
+$u = (\text{o que o modelo diz}) - K\sgn(\sigma)$, com $K$ = limite do erro do modelo + folga $\eta$.
+\end{caixa}
+
+%=====================================================================
+\section{Chattering e camada-limite}
+
+\subsection{De onde vem o chattering}
+O $\sgn$ ideal supõe chaveamento instantâneo. Na prática há amostragem, atrasos e dinâmicas não modeladas
+(atuadores, sensores). O estado passa da superfície, o controle inverte, passa de novo\ldots{} e $u$ oscila em alta
+frequência entre $+K$ e $-K$: é o \emph{chattering}. Ele desgasta atuadores e excita modos não modelados.
+
+\textbf{Exemplo com passo de tempo.} $\dot x = -K\sgn(x)$ com Euler de passo $h$: $x_{k+1} = x_k - hK\sgn(x_k)$.
+Quando $|x_k| < hK$, o passo atravessa o zero e o estado fica pulando numa faixa de largura da ordem de $hK$.
+A amplitude não depende do modelo, depende do passo e do ganho.
+
+\subsection{A camada-limite}
+Troca-se $\sgn(\sigma)$ por $\sat(\sigma/\phi)$:
+\[
+  u = \hat u_{\text{eq}} - \frac{K}{g}\,\sat(\sigma/\phi).
+\]
+\begin{itemize}[nosep]
+  \item \textbf{Fora da camada} ($|\sigma|>\phi$): é igual ao SMC ideal, a condição de alcance vale e o estado chega à camada
+        em tempo finito.
+  \item \textbf{Dentro da camada} ($|\sigma|\le\phi$): o controle é linear, $\dot\sigma = (f-\hat f) - \dfrac{K}{\phi}\,\sigma$,
+        um filtro de 1ª ordem com ganho alto $K/\phi$.
+\end{itemize}
+Se o erro de modelo for uma constante $\Delta$, o regime dentro da camada é $\dot\sigma=0$:
+\[
+  \boxed{\ \sigma_\infty = \frac{\phi\,\Delta}{K}\ } \qquad (|\sigma_\infty| \le \phi \text{ porque } K > |\Delta|).
+\]
+
+\textbf{A troca.} Menor $\phi$ $\Rightarrow$ erro menor, mas o controle se aproxima do $\sgn$ e o chattering volta.
+Maior $\phi$ $\Rightarrow$ controle suave, erro maior. Perde-se a convergência \emph{exata}; ganha-se um controle contínuo.
+
+\begin{caixa}{Guarde}
+Chattering = chaveamento rápido de $u$ por atrasos e amostragem. Camada-limite: $\sgn\to\sat$; o erro fica numa faixa
+$\propto\phi$; para erro de modelo constante, $e_\infty = \phi\Delta/K$.
+\end{caixa}
+
+%=====================================================================
+\section{Dois exemplos de livro (exercícios 5.1 e 5.2)}
+
+\subsection{Parâmetro incerto: $\dot x = \theta x^2 + u$ (exercício 5.1)}
+Dados: $\theta\in[0{,}5;\ 1{,}5]$, $\hat\theta = 1$. Objetivo $x\to0$.
+\begin{enumerate}[nosep]
+  \item $\sigma = x$; $\dot\sigma = \theta x^2 + u$.
+  \item Modelo: $\hat f = \hat\theta x^2$. Erro: $|f-\hat f| = |\theta-\hat\theta|\,x^2 \le 0{,}5\,x^2 = F(x)$.
+  \item Lei: $u = -\hat\theta x^2 - \big(0{,}5x^2 + \eta\big)\sgn(x)$.
+  \item Verificação: $\sigma\dot\sigma = (\theta-1)x^2\,x - (0{,}5x^2+\eta)|x| \le 0{,}5x^2|x| - 0{,}5x^2|x| - \eta|x| = -\eta|x|$.
+  \item Tempo: $t_r \le |x_0|/\eta$, \emph{para qualquer} $\theta$ admissível.
+\end{enumerate}
+Note que o ganho cresce com $x^2$: o limite da incerteza pode depender do estado.
+
+\subsection{Duplo integrador com perturbação: $\ddot x = u + d(t)$, $|d|\le D$ (exercício 5.2)}
+\begin{enumerate}[nosep]
+  \item $\sigma = \dot x + \lambda x$ (2ª ordem).
+  \item $\dot\sigma = \ddot x + \lambda\dot x = u + d + \lambda\dot x$.
+  \item Lei: $u = -\lambda\dot x - K\sgn(\sigma)$ $\Rightarrow$ $\dot\sigma = d - K\sgn\sigma$.
+  \item $\sigma\dot\sigma = d\sigma - K|\sigma| \le -(K-D)|\sigma|$: basta $K > D$ ($\eta = K-D$).
+  \item Sobre $\sigma=0$: $\dot x = -\lambda x$, decaimento com taxa $\lambda$ \textbf{independente de $d(t)$}.
+\end{enumerate}
+Esse último ponto é a \textbf{invariância}: na fase de deslizamento, a perturbação casada simplesmente não aparece.
+
+%=====================================================================
+\section{O seu projeto: controlar onde a isoglossa trava}
+
+\subsection{A planta e o modelo reduzido}
+A planta real é o Abrams--Strogatz com difusão (uma EDP em 110 células). A saída é a posição da frente $p(t)$
+(onde $x$ cruza $0{,}5$) e a entrada é uma campanha de prestígio $u$, somada a $s$, com $|u|\le 0{,}15$.
+Perto do travamento, a frente anda com velocidade proporcional a $s - 1/2$:
+\[
+  \dot p = \kappa\,\big[u - \beta\,(p - i^*)\big],
+\]
+com $\beta = 0{,}012$, $i^* = 58$ (linha do \emph{machen}) e $\kappa \approx 2{,}9$ (inclinação da curva velocidade
+$\times$ $s$ em $s=1/2$). O controlador usa um modelo \textbf{errado de propósito}: $\hat\imath^* = 54$ e $\hat\kappa = 1$.
+
+\subsection{Projeto pela receita}
+\begin{enumerate}[nosep]
+  \item $\sigma = e = p - p_{\text{ref}}$ (com $p_{\text{ref}}$ constante por trechos).
+  \item $\dot e = \kappa\,[u - \beta(p - i^*)]$.
+  \item O modelo diz que $u_{\text{eq}} = \beta(p - \hat\imath^*)$ manteria a frente parada.
+  \item Lei: $u = \beta(p-\hat\imath^*) - K\sat(e/\phi)$.
+  \item Substituindo:
+  \[
+    \dot e = \kappa\,\big[\underbrace{\beta(i^* - \hat\imath^*)}_{\Delta = 0{,}048} - K\sat(e/\phi)\big].
+  \]
+\end{enumerate}
+$\Delta = 0{,}012\times4 = 0{,}048$ é o erro de modelo, \emph{constante}. Como $\kappa>0$, o tamanho de $\kappa$ não muda
+o sinal de nada: só a rapidez. Por isso o erro em $\hat\kappa$ não atrapalha.
+
+\subsection{O que a teoria prevê, e o que a simulação mostra}
+
+\textbf{Condição de alcance.} Fora da camada, $e\dot e \le -\kappa\,(K-\Delta)\,|e|$. Precisa de $\boxed{K > \Delta = 0{,}048}$.
+Tempo de chegada à camada: $t_r \lesssim |e_0| / \big(\kappa(K-\Delta)\big)$.
+\begin{itemize}[nosep]
+  \item $K = 0{,}06$, $|e_0|\approx 9{,}5$: $t_r \lesssim 9{,}5/(2{,}9\times0{,}012)\approx 270$. Na figura S2 a linha
+        chega em $t\approx300$, numa rampa. A velocidade de chegada é proporcional a $K - \Delta$.
+  \item $K = 0{,}12$: $t_r\lesssim 9{,}5/(2{,}9\times0{,}072)\approx 45$; na simulação, $\approx 60$ (o atuador satura em $-0{,}15$ no começo).
+\end{itemize}
+
+\textbf{Se $K < \Delta$.} Então $\dot e \ge \kappa(\Delta - K) > 0$ sempre: a linha passa da referência e só para
+quando $u$ satura em $0{,}15$, onde $0{,}15 = \beta(p - i^*)$, isto é, $p = 58 + 12{,}5 = 70{,}5$.
+A simulação com $K=0{,}03$ e $0{,}04$ para exatamente em $70{,}5$.
+
+\textbf{Erro de regime.} Dentro da camada, $\dot e = 0$ dá $e_\infty = \phi\Delta/K$:
+
+\begin{center}
+\begin{tabular}{rrrr}
+\toprule
+$K$ & $\phi$ & previsto $\phi\Delta/K$ & simulado \\
+\midrule
+0,12 & 1,0 & 0,400 & 0,400 \\
+0,12 & 0,3 & 0,120 & 0,120 \\
+0,12 & 0,03 & 0,012 & 0,012 \\
+0,06 & 0,3 & 0,240 & 0,240 \\
+0,04 & 0,3 & $K<\Delta$: escapa & para em 70,5 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}
+\includegraphics[width=0.95\linewidth]{../simulacao/figS3_teoria_x_simulacao.png}\\
+{\small Figura S3: erro final $\times\ \phi$ (a reta é $\phi\Delta/K$) e chattering $\times\ \phi$. Com $\phi=0{,}001$ o
+controle vira quase um $\sgn$ e passa a chavear entre $0{,}02$ e $0{,}15$.}
+\end{center}
+
+\subsection{Comparação com a linearização (a conta do 6.2)}
+Linearização com o mesmo modelo errado: $u = \beta(p-\hat\imath^*) - (k/\hat\kappa)\,e$, logo
+$\dot e = \kappa\,[\Delta - (k/\hat\kappa)e]$ e
+\[
+  e_\infty^{\text{lin}} = \frac{\Delta\,\hat\kappa}{k} = \frac{0{,}048}{0{,}05} = 0{,}96, \qquad
+  e_\infty^{\text{SMC}} = \frac{\phi\Delta}{K} = \frac{0{,}3\times0{,}048}{0{,}12} = 0{,}12 .
+\]
+
+\textbf{Uma observação honesta.} Dentro da camada, o SMC é um controle linear de ganho $K/\phi = 0{,}4$, contra
+$k/\hat\kappa = 0{,}05$ da linearização: a razão $0{,}4/0{,}05 = 8$ é exatamente $0{,}96/0{,}12$. A vantagem do SMC
+não é ``mágica'': é ter uma \textbf{regra de projeto} ($K>\Delta$ a partir de um limite da incerteza), alcance em
+\textbf{tempo finito} e ganho alto só perto da referência, saturando longe dela. (Uma ação integral também
+eliminaria o erro; é uma boa resposta se o professor perguntar.)
+
+\subsection{O atuador limita o que dá para pedir}
+No regime, $u_\infty = \beta(p_{\text{ref}} - \hat\imath^*) - \Delta = \beta(p_{\text{ref}} - i^*)$. Com $|u|\le0{,}15$, só
+dá para segurar referências com $|p_{\text{ref}} - 58| \le 0{,}15/0{,}012 = 12{,}5$, ou seja, entre $45{,}5$ e $70{,}5$.
+Para $p_{\text{ref}} = 66$: $u_\infty = 0{,}012\times8 = 0{,}096$, que é o patamar que aparece no gráfico de $u$.
+
+%=====================================================================
+\section{Perguntas que o professor pode fazer}
+
+\begin{description}[style=nextline,leftmargin=1em]
+  \item[Por que não basta a linearização?] Porque ela cancela a dinâmica do modelo; com o modelo errado sobra um
+    termo que ninguém corrige (0,96 célula aqui; divergência no exemplo $\theta x^2$).
+  \item[De onde sai o $K$?] De um limite do erro do modelo: $K = F + \eta$. Aqui $F = \Delta = \beta|i^*-\hat\imath^*|$.
+  \item[O que garante que chega à superfície?] A condição $\sigma\dot\sigma\le-\eta|\sigma|$, que dá $t_r\le|\sigma_0|/\eta$.
+  \item[O que é chattering e como evitar?] Chaveamento rápido de $u$ por atrasos e amostragem. Camada-limite ($\sat$),
+    ao custo de um erro $\propto\phi$; ou SMC de ordem superior (super-twisting).
+  \item[E o $\kappa$ errado?] Não importa para o regime: $\kappa>0$ só escala a velocidade.
+  \item[O sistema é uma EDP; como você usou um controle de 1ª ordem?] Reduzi a frente a um estado, a posição $p$;
+    a teoria de ondas biestáveis diz que perto de $s=1/2$ a velocidade é $\propto s-1/2$. O controle foi projetado no
+    modelo reduzido e aplicado na EDP completa.
+  \item[Por que a isoglossa pode ser controlada?] Porque a reação é biestável ($a>1$): a frente tem um ponto de
+    travamento. Com Fisher-KPP ($a=1$) ela nunca para, e não haveria equilíbrio para mover.
+\end{description}
+
+%=====================================================================
+\section{Mapa: conceito $\to$ exercício $\to$ figura}
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Conceito & Exercício & Onde aparece \\
+\midrule
+Lyapunov $V=\tfrac12e^2$ & 3.1, 4.2(b) & base de tudo \\
+Linearização e modelo errado & 4.2, 5.1(a), 6.2(b) & \texttt{fig4}, curva laranja \\
+Superfície e redução de ordem & 5.2(a,b) & seção 3 \\
+Condição de alcance, tempo finito & 5.1(b,c), 5.2(a) & \texttt{figS2} (rampa com $K=0{,}06$) \\
+$K>$ limite da incerteza & 5.1(b), 6.2(c) & \texttt{figS2} ($K<\Delta$ escapa) \\
+Chattering, camada-limite & 5.2(c) & \texttt{figS1}, \texttt{figS3} \\
+Erro $\phi\Delta/K$ & 6.2(c,d) & \texttt{figS3}, \texttt{fig4} \\
+Saturação do atuador & 4.1(c), 4.2(d) & patamar de $u$ em \texttt{fig4} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Para mexer: \texttt{python simulacao/smc\_explorar.py} (\textasciitilde20 s). Mude as listas \texttt{phis} e \texttt{Ks}
+em \texttt{main()}, e anote a previsão $\phi\Delta/K$ \emph{antes} de rodar.
+
+%=====================================================================
+\section{Para ler}
+
+\begin{itemize}[nosep]
+  \item Slotine \& Li, \emph{Applied Nonlinear Control}, cap. 7 (seções 7.1 e 7.2). É o texto base desta apostila.
+  \item Khalil, \emph{Nonlinear Systems}, seção 14.1 (mais formal).
+  \item Utkin, \emph{Sliding Modes in Control and Optimization} (o criador do método).
+  \item Edwards \& Spurgeon, \emph{Sliding Mode Control: Theory and Applications}.
+  \item Shtessel, Edwards, Fridman \& Levant, \emph{Sliding Mode Control and Observation} (super-twisting; opcional).
+\end{itemize}
+
+\textbf{Glossário.} superfície de deslizamento (\emph{sliding surface}); condição de alcance (\emph{reaching condition});
+controle equivalente (\emph{equivalent control}); camada-limite (\emph{boundary layer}); incerteza casada
+(\emph{matched uncertainty}); chaveamento (\emph{switching}).
+
+\end{document}

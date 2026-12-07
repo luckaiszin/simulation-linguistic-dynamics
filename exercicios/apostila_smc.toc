@@ -1,0 +1,21 @@
+\babel@toc {brazil}{}\relax 
+\contentsline {section}{\numberline {1}Por que existe o sliding mode}{2}{section.1}%
+\contentsline {section}{\numberline {2}Ferramentas que você já tem (e vai usar)}{2}{section.2}%
+\contentsline {section}{\numberline {3}A superfície de deslizamento}{3}{section.3}%
+\contentsline {section}{\numberline {4}A condição de alcance (o coração do método)}{3}{section.4}%
+\contentsline {section}{\numberline {5}A receita de projeto}{4}{section.5}%
+\contentsline {section}{\numberline {6}Chattering e camada-limite}{4}{section.6}%
+\contentsline {subsection}{\numberline {6.1}De onde vem o chattering}{4}{subsection.6.1}%
+\contentsline {subsection}{\numberline {6.2}A camada-limite}{5}{subsection.6.2}%
+\contentsline {section}{\numberline {7}Dois exemplos de livro (exercícios 5.1 e 5.2)}{5}{section.7}%
+\contentsline {subsection}{\numberline {7.1}Parâmetro incerto: $\dot x = \theta x^2 + u$ (exercício 5.1)}{5}{subsection.7.1}%
+\contentsline {subsection}{\numberline {7.2}Duplo integrador com perturbação: $\ddot x = u + d(t)$, $|d|\le D$ (exercício 5.2)}{5}{subsection.7.2}%
+\contentsline {section}{\numberline {8}O seu projeto: controlar onde a isoglossa trava}{6}{section.8}%
+\contentsline {subsection}{\numberline {8.1}A planta e o modelo reduzido}{6}{subsection.8.1}%
+\contentsline {subsection}{\numberline {8.2}Projeto pela receita}{6}{subsection.8.2}%
+\contentsline {subsection}{\numberline {8.3}O que a teoria prevê, e o que a simulação mostra}{6}{subsection.8.3}%
+\contentsline {subsection}{\numberline {8.4}Comparação com a linearização (a conta do 6.2)}{7}{subsection.8.4}%
+\contentsline {subsection}{\numberline {8.5}O atuador limita o que dá para pedir}{7}{subsection.8.5}%
+\contentsline {section}{\numberline {9}Perguntas que o professor pode fazer}{7}{section.9}%
+\contentsline {section}{\numberline {10}Mapa: conceito $\to $ exercício $\to $ figura}{8}{section.10}%
+\contentsline {section}{\numberline {11}Para ler}{8}{section.11}%
